@@ -30,6 +30,10 @@ The description of an **application** that identifies its entry points, componen
 
 A unit of work with a shared **memory guarantee** and a lifetime that bounds delegated authority. A build can span several **processes** in one job.
 
+**Executive job**
+
+The system **job** that hosts the modular services of the Mega-DOS Executive. Each service runs in a separate **process** with its own **grants**.
+
 **Process**
 
 A program instance with a private address space inside a **job**. Its **threads** share that address space.
@@ -112,15 +116,59 @@ Storage explicitly designated for reconstructible data. Its contents may be disc
 
 **Filesystem object**
 
-An item with its own identity and properties. It can contain **streams** and child objects at the same time.
+An item with its own identity and properties. A stored object has a persistent **object ID**. It can contain **streams** and child objects at the same time.
+
+**Object ID**
+
+The identity of a stored **filesystem object** within its filesystem, stable across renames and edits. A particular snapshot or live tree determines which state of the object is visible.
+
+**Object revision**
+
+The number of a published state of a **filesystem object** within one tree history. An older revision can cease to be available while its number remains in a reader’s hands.
+
+**Atomic save**
+
+Publication of a complete new **object revision** that preserves the **object ID**. Readers see a complete old or new state.
+
+**Access mode**
+
+The kinds of access an open requests for its own **handle**.
+
+**Sharing mode**
+
+The kinds of access an open permits other opens of the same **filesystem object** to request while it remains active.
+
+**File lock**
+
+The **access mode** and **sharing mode** enforced for an open **filesystem object** in a particular tree. All names for the object observe the same lock.
+
+**Document ID**
+
+An optional persistent identity for a document that can travel between filesystems. An alias can use it to find the document after its local **object ID** changes.
+
+**Directory entry**
+
+A name in a parent **filesystem object** that refers to a stored child by its **object ID**. More than one entry can name the same object.
 
 **Property**
 
 A typed attribute of a **filesystem object**.
 
+**Access method**
+
+A format-specific module that presents a typed **stream** as **properties**, **virtual streams** or child **filesystem objects**. Each access method defines which operations it supports, including any edits.
+
+**Projected property**
+
+A **property** derived from a **stream** by an **access method**. Its value comes from the stream even when the system keeps a cached copy.
+
 **Stream**
 
 An independently accessible sequence of bytes belonging to a **filesystem object**.
+
+**Virtual stream**
+
+A **stream** whose bytes an **access method** supplies from another **stream**. An embedded thumbnail is one example.
 
 **Main stream**
 
@@ -133,6 +181,10 @@ A **filesystem object** with a **main stream**, no other streams and no children
 **Directory**
 
 A **filesystem object** that holds children and has no **main stream**. An empty directory has no children yet.
+
+**Directory view**
+
+An interface for listing and opening the children of a **filesystem object**. An **access method** can provide a directory view of a ZIP archive while its **main stream** still holds the archive bytes.
 
 **Uniform type identifier (UTI)**
 

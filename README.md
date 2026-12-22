@@ -15,11 +15,14 @@ Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The e
 | [05 · Boot policy](docs/specs/05-boot-policy.md) | Which image gets control after a normal boot, failed trial or interrupted repair? | 07 Microkernel and HAL, 08 Disk and recovery |
 | [06 · Base languages](docs/specs/06-base-languages.md) | Which C and assembly can the base system use, and what must the native tools check? | 09 Native tools |
 | [07 · Microkernel and HAL](docs/specs/07-microkernel-and-hal.md) | How does the kernel start isolated services, enforce grants and decide when a driver fault requires a system stop? | 10 Services and DOS |
+| [08 · Disk and recovery](docs/specs/08-disk-and-recovery.md) | What must the loader and filesystem preserve across saves, updates and recovery? | 09 Native tools and 10 Services and DOS |
 
 The acceptance cases describe work to verify. Implementation results belong with the corresponding [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues). Specification numbers identify documents independently of issue numbers.
 
 ## Design research
 
+- [File records and snapshots](research/filesystem-formats.md) compares APFS, Btrfs and NTFS. The [plain file experiment](research/plain-file-costs.md) measures how attribute packing and inline contents affect a proposed layout.
+- [AArch64 checksum options](research/filesystem-formats.md#aarch64-checksum-options) compares scalar CRCs on 4 KiB blocks and measures code size for the Cortex-A53.
 - [Scheduling priorities](research/scheduling-priorities.md) compares Linux, Windows, macOS and QNX for interactive work, audio and window composition.
 - [C coding guides](research/restricted-c-guides.md) examines restrictions for the base system and its native tools.
 
@@ -51,4 +54,4 @@ Original artwork is offered under CC BY 4.0 to the extent rights exist. Credit M
 
 Run `python3 scripts/build-logos.py assets` to regenerate the SVGs. On macOS, run `swift scripts/render-svg.swift assets/mega-dos-avatar.svg assets/mega-dos-avatar.png 512 512` to regenerate the GitHub avatar.
 
-The generator and renderer are available under the [MIT License](scripts/LICENSE).
+The generator, renderer, [storage model](scripts/model-storage.py), [identifier experiment](scripts/measure-identifiers.c) and [checksum experiment](scripts/measure-checksums.c) are available under the [MIT License](scripts/LICENSE).

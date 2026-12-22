@@ -1,0 +1,298 @@
+# 08 · Disk and recovery
+
+*Co-authored by Mega-DOS contributors and OpenAI Codex.*
+
+**Opening draft** · Requires [04 Execution ABI](04-execution-abi.md) and [05 Boot policy](05-boot-policy.md)
+
+A developer saves a source file after preparing an OS update. The new system fails its first boot. The machine must recover the old system and its compatible configuration while keeping the developer’s latest durable save.
+
+**Must** identifies a requirement. D4–D6 describe how the Executive presents stored bytes to applications. D7–D9 propose a layout to test. D10–D11 separate local object identity, revision history and document tracking. D12–D14 cover saving, sharing and integrity. The exact interface and physical encoding remain open for discussion.
+
+## D1 · What moves together
+
+Give system software, machine-wide state and user data separate partitions. Snapshot and checkpoint each independently as needed. The boot record selects the system snapshot and compatible state checkpoint together.
+
+| Storage area | Contents | What happens during an OS update |
+| --- | --- | --- |
+| EFI System Partition on UEFI machines | Stable disk loader and platform configuration | An ordinary update leaves both in place. |
+| `SYSTEM:` | Immutable, read-only snapshots of system software | Stage the candidate alongside the confirmed snapshot on one partition. |
+| `CONFIG:` | Machine-wide state, its checkpoints and the stable boot record | Migrate state separately. Keep the boot record outside the checkpoints it selects. |
+| `USER:` | Personal files, projects and preferences | Keep the latest durable data through trial, rollback and repair. |
+| Two local recovery partitions | One independently verifiable recovery image per partition | Replace and verify the inactive copy before switching preference. Preserve a permitted fallback. |
+
+The loader must be able to read the boot record without opening the configuration database. It must reach recovery even if `CONFIG:` is unreadable. Keep installation identity, permanent developer status, publisher policy and revocations outside the history that an OS rollback can restore. [03 T1](03-installation-trust.md#t1--what-belongs-to-an-installation) describes the limits of disk-only trust.
+
+## D2 · What the bootstrap must understand
+
+Make the plain file cheap. A source file needs only its text. The filesystem can carry `.OBJ` and `.LIB` as opaque bytes. A command can travel as one PE32+ stream. Both offline builds must work within 16 MiB without swap. Neither build may depend on named streams, extended properties, a type registry or a package service. See [04 A2](04-execution-abi.md#a2--object-files-static-libraries-and-program-units).
+
+The richer filesystem can represent a program unit as a manifest and typed streams. [ADR 0001](../adr/0001-program-units-and-applications.md) defines the interchange boundary. PE32+ carries one program unit. ZIP carries an application that can contain several units and shared resources. A PE32+ stream can stay intact when the system inspects it through D4. The loader still validates the image directly under 04 and 05.
+
+## D3 · What must survive interruption
+
+In [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial), A/7 is confirmed and B/8 is the candidate. Finish writing snapshot B and checkpoint 8 before publishing a boot record that selects them for trial. Keep A/7 intact. After a reset the loader must see a complete permitted pair or take the independent recovery path. It must never assemble a pair by choosing the newest entry on each partition.
+
+The same distinction between a completed request and durable storage matters for a single document. If the storage driver fails during a save, [07 K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) requires the editor to preserve uncertainty. A restarted driver alone cannot prove which version reached the medium.
+
+The physical design still needs to specify record placement and validation, storage ordering and flush requirements, interrupted saves, reclamation of unused snapshots and independent recovery metadata. The oldest supported loader must still be able to start a permitted fallback and find both recovery copies.
+
+## D4 · Projecting properties from typed streams
+
+Store a photograph as one plain file. Its main stream contains the original JPEG bytes and carries the UTI `public.jpeg`. A byte reader gets exactly what the camera wrote. An application inspecting the same object can ask for the image dimensions. A search for images at least 3,000 pixels wide can find both JPEG and TIFF photographs without knowing either format.
+
+**Access method.** The type registry associates a stream’s UTI with an access method. It exposes the properties it can extract through the same typed property interface used by applications, DOS and search. A client can enumerate available properties or ask for a particular value. Give equivalent facts the same identifier, type and units across formats. Preserve format-specific properties where the meanings differ.
+
+| A caller asks for | Source of the answer |
+| --- | --- |
+| The original photograph | The main stream, readable even without a JPEG reader |
+| Encoded width in pixels | The JPEG or TIFF access method, using the same integer property for both |
+| A filing tag added by the owner | A stored object property, independent of any keywords embedded in the photograph |
+| Target architecture of a program | A PE32+ access method reading the image header, with no authority to approve execution |
+
+The [JPEG and TIFF identifiers](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/UTIRef/Articles/System-DeclaredUniformTypeIdentifiers.html) both conform to `public.image`. [Spotlight importers](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/MDImporters/Concepts/Importers.html) provide a precedent for choosing a reader by type. In Mega-DOS direct property access must work even if the search index is empty.
+
+**One source for each projected value.** Identify the source stream of a projected property. A thumbnail’s width must never silently replace the main image’s width. Keep independently stored properties distinguishable from embedded values. Reading or indexing an object leaves its streams unchanged. An edit to an embedded value follows the access method’s rules in D5.
+
+**Optional persistence.** Compute a property on demand or reuse a cached value for the same version of the source object in the same view under D10, with the same stream, UTI and access method version. A late result for an earlier version cannot populate the current view. Search must recheck that a match is current and visible to the caller. Discarding the cache or index loses no original data or user annotations.
+
+## D5 · Virtual streams and directory views
+
+An access method can answer three questions about a typed stream. What properties describe it? What other streams can I open? What children can I browse? A child can have its own typed main stream, so the same operations apply again.
+
+Consider a single file named `TOOLS.ZIP`. Opening its main stream yields the original archive bytes. Opening its directory view lets DOS list members and open one by name. The ZIP remains a plain file on disk. A directory view does not require a second copy of its contents.
+
+The following example shows views of the same stored file. The labels describe operations and results, leaving DOS path syntax open.
+
+```text
+TOOLS.ZIP                              stored main stream
+└── DRAW.EXE                           ZIP member, virtual PE32+ stream
+    └── Resources                      PE resource directory view
+        └── JPEG / SPLASH / neutral    virtual image stream
+            ├── Encoded width          projected integer property
+            └── Thumbnail              virtual stream, if embedded
+```
+
+The ZIP reader supplies the selected member. The PE reader can expose an image’s [resource tree](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-rsrc-section) by type, name or identifier, and language. Here the program author included a JPEG resource named `SPLASH`. The JPEG reader can inspect it just as it would a standalone photograph. Browsing the tree neither installs the package nor executes the program. The boot path in D2 needs none of these readers.
+
+**Editing is specific to each access method.** Each method defines which properties, streams and children can change, which operations it supports and when edits take effect. For example, a ZIP method might allow adding members directly, another might require an explicit commit, and a PE method might offer read-only resource browsing. These choices belong to the individual methods.
+
+**Supported operations and authority.** Let callers discover the available operations. At use, check both support for the operation and the caller’s live grants. A nested edit must be possible and authorized at every layer it would change. If the JPEG method can edit a caption but the PE method cannot replace the embedded image, reject the edit without changing the archive or reporting a cached value as saved.
+
+**Proposed view lifetime.** Bind a view to its source version. If the backing stream changes, continue reading from that version while available or report that the view is stale. Never let an old member handle silently read or overwrite a replacement archive. Keep projected names scoped to their view. An archive entry cannot redirect lookup outside the archive or hide an unrelated stored child.
+
+## D6 · Services in the Executive job
+
+The Executive groups system services in one job. Each service module runs in its own EL0 process with private mappings and explicit grants under [07 K1–K3](07-microkernel-and-hal.md#k1--what-stays-in-the-kernel). Membership alone conveys no access to a sibling’s memory, service endpoints, devices or scheduling privileges. Specification 10 owns the full service roster and startup policy.
+
+**Proposed storage services.** Keep ordinary file I/O, type registration, indexing and each access method in separate processes. Start optional methods on demand. DOS asks the file service to enumerate children, open a stream or request an edit through the same interface for stored and projected content. The service uses the type registry to locate an access method only when needed. A user can copy an archive even when the ZIP method is absent. A failed JPEG process can make the thumbnail unavailable while DOS continues browsing the archive.
+
+For the example in D5, give the PE reader read access to the selected member and the JPEG reader access to the selected resource. Derive access only where the source grant permits it. Preserve the source’s access limits and lifetime across every view, including cached results. Ending a caller’s job retires its delegated access even though the Executive outlives it. [01 J2–J4](01-jobs-and-memory.md#j2--delegation) governs independent grants and shared buffers.
+
+**Memory within the job.** The Executive’s processes draw from one [job guarantee](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). Reserve enough for essential file I/O and fault handling before admitting optional work. Bound the total workspace, output and depth of a nested request across all readers. Validate the bytes even when the type is declared. If a reader fails or reaches its limit, report the affected view as unavailable. Preserve authorized reads of the original stream and access to unrelated services.
+
+## D7 · Proposed file records
+
+Start with a plain file and one contiguous run of blocks. A lookup by parent and name returns an object ID. The object record holds the length, type, protection reference and first run of the main stream. Reading it requires no further lookup for a stream descriptor, attributes or format handler. An empty file allocates no data blocks. A short file can store its bytes beside the record.
+
+Try two copy-on-write B+ trees per subvolume, one for names and one for objects. Pack variable-length records into 4 KiB tree leaves. The [64-byte object prefix](../../research/plain-file-costs.md#one-ordinary-file) starts with an unsigned 64-bit local ID and an unsigned 64-bit object revision. Its leaf slot takes another 4 bytes. The name entry for `HELLO.C` takes 32 bytes including its slot. A directory with no main stream and a file whose main stream is empty remain distinct.
+
+This split keeps the name index compact and lets a rename preserve object identity. A DOS directory listing that shows sizes and times also has to fetch object records. Measure that cost on a cold cache before duplicating fields in both trees.
+
+| Optional feature | Proposed cost when present |
+| --- | --- |
+| Small stored properties | Append a bounded list of tag, byte length and value. Test two 16-bit header fields and round each whole entry to four bytes. An absent list costs no tail space. |
+| Large or numerous properties | Spill into separate records keyed by object and property. Bind local tags to stable on-volume definitions so a changed registry cannot reinterpret old data. |
+| Fragmented main stream | Index runs by logical offset. Compare keeping the first run in the object with moving all runs into an extent map. |
+| Named stream | Add a descriptor with its own name, type, length and storage. Allocate it only when created. |
+| Projected property or virtual stream | Derive it from the source under D4–D5. Indexes and cached copies are optional and disposable. |
+
+Keep ordinary file operations independent of the optional records. Measure the cost of growing past the inline limit, adding a first attribute and reading through a fragmented run. The [comparison of existing formats](../../research/filesystem-formats.md) explains the alternatives. No file size cutoff or alignment is fixed yet.
+
+## D8 · Proposed copy-on-write layout
+
+Each native partition manages its own blocks. A subvolume names a directory tree with its own root and history inside that partition. Start with one writable work area per partition where writes are permitted. An updater can build a candidate privately and publish a read-only `SYSTEM:` snapshot. Keep the mounted release immutable. Additional subvolumes can separate source history from disposable build output. Test explicit snapshot boundaries before allowing nested subvolumes.
+
+**One save.** A snapshot still names yesterday’s version of `HELLO.C`. Write changed data to free blocks and copy only the affected metadata paths. An inline edit can fit entirely in a replacement leaf and its ancestors. Keep the previous root reachable. A snapshot retains its root and shares unchanged blocks. A writable branch for configuration migration begins at a retained root.
+
+**Publish one partition.** Test two alternating checkpoint generations, each with two copies under D14. Each checkpoint identifies the subvolume roots and allocation state. Make new data, corresponding checksums and required metadata copies durable before publishing the replacement checkpoint. Make both copies of that checkpoint durable before acknowledging a durable save. After interruption, select a complete consistent generation or report uncertainty. Never reuse a block while a selectable checkpoint, snapshot or open version still references it. Reserve space for publication and reclamation before beginning a change.
+
+**Keep RAM bounded.** Locate the roots without loading a volume-wide allocation map. Walk trees one path at a time and reclaim unreachable blocks in restartable batches. Test the oldest loader against fragmented and nearly full volumes. Space accounting for shared blocks, checksum encoding and the guarantees required of each device remain open.
+
+**Publish a boot pair.** A partition checkpoint cannot select a release. Only after both B and 8 are durable may the independent boot record publish B/8 under [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial). Keep installation trust, trial history and independent recovery outside ordinary snapshot rollback. A rollback cannot give a different stream the same cache identity as an earlier version.
+
+**Device boundary.** The initial filesystem sees a single logical block device with explicit ordering, durability and error reporting. Use volume-relative addresses. Duplicate critical metadata on this device under D14. Future software RAID could supply the block interface below the filesystem. Defer array membership, degraded operation and rebuilds. The loader and recovery would also need access to any array holding boot data.
+
+## D9 · Proposed use of reparse tags
+
+Ask two independent questions. Where do the bytes come from? What can we do with them?
+
+| Situation | How to get bytes | How to interpret bytes |
+| --- | --- | --- |
+| Local photograph | Open the main stream directly. | Its UTI selects the JPEG method for image properties. |
+| Local ZIP | Copy the archive directly, even if no ZIP method is installed. | Request a directory view to invoke the ZIP method. |
+| Tiered photograph, later work | A tagged reference identifies the provider and exact stored version to retrieve. | The same JPEG method can inspect the returned stream. |
+
+Use the UTI as the ordinary attachment for access methods. Experiment with an optional tag and bounded, versioned data for a stream that needs special handling to supply its bytes. Resolve the tag through approved Executive services. A tag conveys no authority to load code, follow a path or fetch remote data. Keep inspection of the reference separate from recall. If a required provider is absent, report the stream unavailable. Never present the reference itself as file contents.
+
+Before supporting tiering, establish how a snapshot retains the exact referenced version after the live object changes. The bootstrap and independent repair paths must work without optional providers. Neither tiering nor software RAID is required for self-hosting.
+
+## D10 · Object identity across names and histories
+
+**The name belongs to the directory entry.** Within a chosen tree, look up a parent ID and a name to obtain the target object ID. A rename within the tree changes the entry and preserves the target ID. A hard link adds another entry for the same object. Neither its name nor the blocks that hold its bytes determine its identity. Resolving an ID always requires the appropriate grant.
+
+**Proposed local allocation.** Give every stored object a 64-bit unsigned ID from one counter per filesystem. Use this compact key in both indexes. System files, build products and scratch files need no UUID. A number alone means nothing on a different filesystem.
+
+Keep the allocation counter outside the subvolume histories it serves. A writable branch shares existing IDs with its source and draws fresh numbers from the same allocator. For bulk creation, reserve a range by durably advancing the upper bound before issuing IDs from it. After interruption skip unused numbers. Deletion and rollback never rewind that bound. If the latest reservation is uncertain, stop issuing IDs until the bound is established or the filesystem is given a fresh identity. Never wrap the counter.
+
+**Proposed snapshot and clone rules.** Suppose `HELLO.C` names object X at revision 7. Take snapshot S and make a writable branch B from it. The original live tree is A.
+
+| Operation | Result |
+| --- | --- |
+| Rename `HELLO.C` to `MAIN.C` in A | A still names X. S and B retain the old name. The rename alone leaves X at 7. |
+| Edit X differently in A and B | Both can reach revision 8. A’s X/8 and B’s X/8 contain different bytes. S still holds X/7. |
+| Clone `MAIN.C` as an independent file in A | The new entry names Y. X and Y can share every data block until either changes. |
+| Save a new revision of X in A | All hard links to X in A see the change. A save may replace every block while preserving X. |
+| Replace the entry `MAIN.C` with a temporary file | The entry now names the temporary file’s ID. Other links to X still refer to X. |
+| Restore S as a writable tree | Give the restored tree a fresh identity. Its next edit of X cannot accidentally revive a cached result for A’s X/8. |
+
+An independent file clone creates a new object. A writable clone of a whole tree creates a new context for the existing IDs. It can share the original root immediately without visiting every file to assign fresh IDs. Keep that context in the root metadata. A caller following X in a live tree must select the tree. A caller pinning an exact historical state can name S and X while S is retained.
+
+**Object revision.** Use an unsigned 64-bit counter. Advance it once when publishing a changed object, even when several streams and stored properties change together. Renaming a child changes its parent directory. Physical relocation, discarded drafts and rebuilding a derived cache leave the revision unchanged.
+
+Compare revisions only within one object and one tree history. A history identifier is scoped to the filesystem and stays stable across normal saves. Rollback and divergent writable clones establish fresh histories. A projected ZIP member can use the containing archive’s version and a member key under D5. It needs no persistent ID of its own until materialized as an independent file.
+
+**No silent wrap.** The counter records publications over time. Even if the disk retains only one revision, a suspended editor can still hold an old revision number. Reusing it in the same history could let a stale save pass its conflict check. At exhaustion, refuse further publication until a distinct history is established. The [size comparison](../../research/plain-file-costs.md#object-and-directory-identifiers) records the alternatives considered.
+
+## D11 · Document identity and aliases
+
+An object ID answers which local file to open. A **document ID** lets a future alias follow a user document when it moves to another filesystem. Store it once as an optional, system-managed attribute of the object. A proposed first policy assigns a 16-byte UUID when an application creates a user document or when the owner enables tracking for an existing file. The same text format can hold a document or a compiler’s temporary output. Looking up a property must never assign an ID. See the [generation and storage costs](../../research/plain-file-costs.md#local-counters-and-optional-document-ids).
+
+Suppose an alias records a last known location and document ID P for `REPORT.TXT`, object 42 on the work volume.
+
+| Operation | Local object | Document ID under the proposal |
+| --- | --- | --- |
+| Rename, link or save a revision | Still 42 | Still P, shared by every hard link |
+| Move to a second filesystem that supports the attribute | Destination allocates its own ID, say 801 | Preserve P so the alias can find the moved document |
+| Make an independent copy or file clone | Allocate a fresh ID | Give the new document its own UUID if tracked, otherwise leave the attribute absent |
+| Snapshot or branch the containing tree | Keep 42 in each view | Keep P. Select a view explicitly when several versions are visible |
+| Export just the main stream | Destination decides | A byte-only transfer cannot promise to preserve P. Report the limitation when identity matters |
+
+**Proposed resolution.** Try the remembered location first and verify the expected ID. Search only locations the caller may inspect. A UUID match alone grants no access and cannot distinguish an old snapshot, a divergent branch or a duplicate left by an interrupted move. Never silently retarget an alias to a different document at the same path. Report ambiguity when several eligible candidates remain.
+
+An identity-preserving move must make the destination data and ID durable before retiring the source. An interruption can leave two copies. Define reconciliation, moves of multiply linked documents and metadata transport through foreign filesystems before promising seamless alias tracking. Both offline builds must work with document tracking absent.
+
+## D12 · Atomic saves by default
+
+An ordinary writable open must give its owner a private edit. **Explicit close requests a save. Automatic cleanup never requests one.** A caller can also commit while keeping the file open, abort the edit or explicitly opt into live writes. Every mode observes D13.
+
+An editor opens object 42 at revision 7 through one of two hard links. It changes the text, thumbnail stream and title property. The editor sees its draft. Permitted readers see the complete published revision. One save publishes all three changes as revision 8, preserving both names, the document ID, protection settings and untouched streams and properties.
+
+### Proposed handle lifetime
+
+| Event | Effect on an ordinary writable open |
+| --- | --- |
+| Write, truncate or edit a property | Stage the change privately in bounded chunks under D8. A flush of draft bytes alone cannot publish them. |
+| Explicit commit | Publish all pending changes durably. Keep the lock and use the committed revision as the basis for subsequent edits. |
+| Explicit close by the owner | Commit pending changes and return the result before retiring the open. A clean close publishes nothing and leaves the revision unchanged. |
+| Explicit abort | Discard changes since the last successful commit and retire the open. |
+| Process exit, crash, job cancellation or grant revocation | Discard unpublished work and retire the open. Earlier successful commits stand. Resolve an in-flight publication as described below. |
+
+Use one owner for the writable open in the first design. Only its explicit close or commit can request publication. Releasing a borrowed reference, closing a service endpoint or dropping the last reference cannot stand in for that request. Apply this even to normal process exit with forgotten handles. The runtime must preserve the distinction between an application calling close and the runtime cleaning up on exit.
+
+**Creation and truncation.** For a new file, reserve the parent and name against competing creates. Publish the directory entry and initial object together on the first successful commit or explicit close, even for an empty file. Cleanup before then releases the reservation without leaving a visible file. Opening an existing file for truncation stages an empty main stream. Readers retain the previous contents until publication.
+
+**Publication.** Bind the edit to the filesystem, tree history, object ID, live grant and revision actually read. Recheck them and the lock in the same serialized decision that accepts publication. Never refresh a stale expectation or reopen the target by path. If another writer has already saved, report a conflict. A failed staging write must prevent a later close from publishing a partial draft. Report the failure to the caller. Acknowledge a successful save only after the new checkpoint is durable under D8.
+
+**Death during commit.** Order cleanup against acceptance of an explicit publication request. If cleanup wins, discard the draft. If acceptance wins, finish or reconcile that one request, even if its caller dies. Keep conflicting writes fenced until the outcome is safe. A reset during publication can reveal either complete revision. A lost reply leaves the caller uncertain. Revision 8 alone cannot identify which writer won. Apply [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies) and [K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) and never replay the save blindly.
+
+**Explicit opt-out.** Request live writes at open, for example for a growing log. Completed changes can become visible to permitted readers before close. Process death cannot undo already published work. Visibility alone promises no durability. Keep the grant checks, file lock and storage integrity rules. Reject an unsupported request for live writes. Never silently fall back to live writes after an atomic save fails.
+
+This contract covers one stored object. An access method can group projected edits into one save of its backing object under D5. Replacing a directory entry with a different object follows D10.
+
+## D13 · Access, sharing and visibility
+
+A viewer opens revision 7. An editor publishes 8. The viewer can finish reading 7 while someone else opens 8. If the viewer must keep the live object at 7 for a second consumer, it can deny writes for as long as it holds the file open.
+
+Every open specifies two independent choices. **Access** says what this handle requests. **Sharing** says what access it permits other opens to request. Read, write and read/write access require matching live grants. Sharing can allow either, both or neither. It grants no authority.
+
+| Example | Requested access | Share with others | Effect |
+| --- | --- | --- | --- |
+| Ordinary viewer | Read | Read and write | Keep a stable revision while allowing saves. |
+| Verify an object for another reader | Read | Read only | Allow other readers and exclude writers. |
+| Private inspection | Read | None | Exclude all other opens without gaining write access. |
+| Ordinary editor | Read and write | Read only | Let readers see published revisions while editing privately. |
+| Exclusive update | Write | None | Require sole access to the object. |
+
+**Admission.** Acquire the lock atomically with opening. For each existing open, the new access must fit within its sharing permissions and the existing access must fit within the new sharing permissions. Otherwise return a sharing error and leave existing opens intact. A reader denying writes cannot displace a writer already present. [Windows file sharing](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) provides a precedent for this two-way check.
+
+**Proposed defaults.** Readers allow reads and writes. Writers allow reads. Retain the initial one-writer limit even if two writers offer each other write sharing. Default readers pin the published revision at open. A reader can explicitly follow a growing stream. Neither choice exposes an atomic draft. Live writes under D12 still honor sharing restrictions.
+
+**Scope.** Key the lock by filesystem, tree history and object ID. Enforce it across hard links, stored streams, property edits and access methods. An independent clone or a retained snapshot has its own scope. Hold the lock until close, abort or cleanup safely resolves outstanding operations. A later writer must still validate its expected revision under D12.
+
+Renaming an entry preserves the lock on the original object. Replacing a name can direct later lookups to another object. To inspect and then use the exact same contents, pass an authorized reference to the pinned revision or recheck identity and revision on reopen. A separate rule for denying rename or removal remains open.
+
+## D14 · Checksums and redundant metadata
+
+The native filesystem must use **CRC-32C (Castagnoli)** for all metadata and, by default, all user data. It must keep two copies of critical metadata. Only an explicit opt-out may disable checksums for external user data. Metadata protection always applies, including to inline file contents. Verify protected blocks before using them. Distribution signatures and installation policy under 03 and 05 remain mandatory wherever required. A checksum alone conveys no trust.
+
+**CRC-32C convention.** Start each checksum at `0xffffffff`. Process bytes in storage order, least significant bit first, with the reflected polynomial `0x82f63b78`. Complement the 32-bit result. The nine ASCII bytes `123456789` must yield `0xe3069283`.
+
+**Portability.** The loader, recovery environment and filesystem must compute the same CRC-32C for the same bytes. Use software when acceleration is unavailable. A reader that encounters an unsupported required algorithm must report an unsupported format before using the affected contents.
+
+### Proposed coverage
+
+| Contents | Protection |
+| --- | --- |
+| Checkpoints, superblocks, root locators, boot and recovery records, installation policy and ID allocation bounds managed by Mega-DOS | Two separately located, checksummed copies of each required generation. Keep recovery discoverable independently of `CONFIG:`. |
+| Authoritative directory, object, extent, protection, allocation, snapshot and checksum trees | Duplicate and checksum the blocks needed to locate, interpret, protect and recover stored objects. Include stored attributes and type definitions. |
+| Rebuildable indexes and caches | Checksum stored metadata. Discard and regenerate a damaged derived copy from verified sources. |
+| Inline file bytes | Cover the entire containing metadata block, including inline bytes and padding. |
+| External user data | Cover every main and named stream by default. Keep checksums in protected metadata and publish them with the corresponding data under D8 and D12. |
+
+**Opting out.** Start with a volume setting for newly written external blocks. Record any intentional absence of coverage in protected metadata. A missing required checksum is an integrity error. A policy change preserves the protection of existing blocks, including those shared with snapshots. Choosing live writes under D12 leaves the checksum policy unchanged.
+
+**Two copies of the same state.** Yesterday’s checkpoint cannot repair today’s root. For the alternating slots in D8, test four locations in total. Keep two copies of the previous checkpoint while writing two copies of its successor. Separate copies across distinct logical storage regions and use independent physical failure domains where available. Both copies on one device can be lost together.
+
+**Read and repair.** Check the expected volume, logical block identity, role and generation as well as the checksum. A shared block can predate the checkpoint that references it. Use the version expected by its reference. On failure, try the other copy. Use a verified match, report degraded protection and restore the damaged copy safely before relying on redundancy again. Keep the surviving copy intact during repair.
+
+Two conflicting copies with valid checksums cannot establish authority by majority. If the required state cannot be established, isolate the affected data and suspend unsafe writes. Apply [05 B1–B2](05-boot-policy.md#b2--stage-and-arm-one-trial) to ambiguous boot records and [07 K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) when containment fails. An older copy must never undo a revocation, reopen a spent trial or rewind an allocation bound.
+
+**User data.** If a protected data block fails verification, return an integrity error unless another independently verified copy supplies the exact expected bytes. A checksum detects damage but cannot reconstruct missing content. When enabling coverage on a populated volume, distinguish pending blocks from verified ones. Do not claim full coverage until existing data has been processed. A first checksum records the bytes found at that time. It cannot certify their earlier history.
+
+The storage research covers [space costs and device limitations](../../research/filesystem-formats.md#checksums-and-duplicate-copies) and [AArch64 acceleration](../../research/filesystem-formats.md#aarch64-checksum-options). Checksum placement and encoding, generation validation and background verification remain open.
+
+## Acceptance cases
+
+| Case | Exercise | Required observation |
+| --- | --- | --- |
+| 08-A · D1, D3 | Stage B/8, save a source edit and a personal preference, then interrupt the unconfirmed trial. | If still permitted, A/7 returns with both durable user changes intact. No A/8 or B/7 pairing appears. |
+| 08-B · D1 | Make the configuration database unreadable, then repeat with the entire partition unavailable and an independent trust record intact. | The first fault leaves the boot record readable. The second still permits discovery and independent verification of recovery. |
+| 08-C · D2 | Run both offline builds with only single-stream file support. Measure a small source file’s metadata, I/O and resident memory. | The toolchain and rebuilt loader work without richer object services. Report the cost of the plain file separately. |
+| 08-D · D3 | Interrupt a document save after delivery and before the editor receives its result. Restart the driver if safe. | No automatic duplicate write or false success. Identify what durable evidence, if any, allows the editor to resolve the save. |
+| 08-E · D4 | Read the encoded widths of a JPEG and a TIFF with no index. Build an index and search by width. Include a thumbnail of a different width. | Direct reads and search agree on the main images. The original streams remain byte-for-byte identical. |
+| 08-F · D4, D10 | Replace the main stream of the same JPEG object while its old reader is running. Change the reader version, drop the index and repeat with the reader unavailable. | Stale results cannot describe the replacement. Stored tags survive. The stream still opens without a reader. |
+| 08-G · D4, D6 | Revoke access after indexing a private photograph. Repeat the property query and search with the same caller. | Neither cached values nor search matches reveal the inaccessible content. |
+| 08-H · D4–D5 | Copy `TOOLS.ZIP` as bytes, then browse to the embedded image in `DRAW.EXE`. Compare its width and thumbnail with the same JPEG opened directly. | The archive copy is identical. Both image views agree. No package installation, program launch or persistent extraction is required. |
+| 08-I · D5 | Replace the archive while a member is open. Include a member name that attempts to leave the view. | The handle still names the original version or fails as stale. No lookup escapes the view. |
+| 08-J · D5–D6 | Have a reader attempt to read sibling memory and unrelated files without grants. Fail the JPEG process during inspection. Repeat with an exhausted expansion allowance. | Unauthorized access fails. The failure stays local to the affected view. Ordinary file I/O and ZIP enumeration remain usable within the Executive guarantee. |
+| 08-K · D6 | End the caller’s job while a nested read is pending. Keep a second job’s independent grant live. | The Executive survives. No reader can use the expired delegation again. The independent grant still works. |
+| 08-L · D4–D6 | Try a supported edit with a live write grant, then revoke it between discovery and use. Try the same edit inside a read-only enclosing view. | The authorized change follows the method’s save rules. Both refusals leave the source unchanged and report no saved edit. |
+| 08-M · D7 | Create an empty file and a short source file. Grow past the inline cutoff, fragment the main stream and add a property and a named stream. | Trace bytes and page reads at each step. The plain file requires no optional records. Storage transitions preserve all streams and properties. |
+| 08-N · D7–D8 | Retain a snapshot and edit the live file. Cut power before and after each durability boundary. Repeat near capacity and during reclamation. | An acknowledged save survives reset. No selected root mixes old and new data. The snapshot remains readable and no reachable block is reused. |
+| 08-O · D8 | Publish B and 8 on separate partitions. Interrupt after each publication and before updating the boot record. | A/7 remains selected if permitted. The newest partition checkpoints alone cannot activate B/8. |
+| 08-P · D4, D9 | Remove the JPEG access method. Separately simulate a missing provider for a tiered image. | The local image remains byte-readable. The tiered stream reports unavailability. Neither case runs code named by file contents. |
+| 08-Q · D7, D10 | Link and rename X. Save through one name, clone the file and then replace that name with a different object. | Both links see the save. The independent clone has its own ID. Replacement changes only the selected entry. |
+| 08-R · D4, D8, D10 | Edit the same archived image differently in two writable branches of S. Restore S, repeat the edit and simulate counter exhaustion. | The snapshot remains unchanged. Equal local counters in distinct histories cannot alias cached properties, virtual streams or stale write handles. |
+| 08-S · D8, D10 | Create files in two writable branches, interrupt a range reservation and roll back one branch. | Fresh IDs never collide within the filesystem. Skipping unused numbers is safe. If the durable bound is uncertain, allocation stops. |
+| 08-T · D10–D11 | Move a tracked document to a second filesystem. Put a different file at its old path, then make an independent copy of the document. Repeat with an interruption before source retirement. | The moved document retains its UUID. The replacement and independent copy do not inherit it. Ambiguous matches cannot redirect the alias silently. |
+| 08-U · D2, D11 | Build system files and temporary outputs with UUID generation disabled. Read their properties and export a tracked document as raw bytes. | Builds and inspection require no UUIDs. A byte-only export gives no assurance of alias continuity. |
+| 08-V · D8, D10–D12 | Hold a reader and snapshot at 7. Save new text, thumbnail and title through one of two hard links. Repeat with a document larger than RAM. | One increment publishes all changes. New opens through both names see 8. Old reads stay at 7. IDs and untouched fields survive. Workspace fits the job guarantee. |
+| 08-W · D10, D12–D13 | Have two editors read 7 and request writable opens. Retry the second after the first closes successfully. Repeat after rollback to a new history at 7, revocation and counter exhaustion. | Overlapping writers conflict at open. A later save based on 7 cannot overwrite 8. No stale, revoked or wrapped publication succeeds. |
+| 08-X · D3, D8, D12 | Abort a draft, fail a staging write and explicitly close, interrupt checkpoint publication and lose a reply after durable commit in separate runs. | A failed draft leaves 7 intact. Recovery sees only complete revisions. A lost reply never triggers an automatic retry. Acknowledged data survives reset. |
+| 08-Y · D12–D13 | Compare explicit close, forgotten close on exit and death after commit followed by further edits. Race death against acceptance of explicit close. Repeat with create and truncate. | Only explicit requests publish. Cleanup loses only unpublished edits, leaving no phantom file or accidental truncation. A race resolves at most one publication. A new writer enters only after safe cleanup. |
+| 08-Z · D5, D12–D13 | Test read access sharing both, sharing read only and sharing neither. Open a writer before and after each reader through a hard link or projected stream. Repeat with live writes. | Both orders enforce the same compatibility rules. A pinned reader keeps 7 across publication of 8. A reader denying writes prevents publication by a new writer. Neither mode exposes drafts. |
+| 08-AA · D8, D14 | Damage one critical copy. Substitute a valid block from another generation. Interrupt repair, then damage both copies in a separate run. | Use only the expected verified version. The surviving copy remains intact. Unrecoverable metadata prevents unsafe use. |
+| 08-AB · D3, D8, D14 | Interrupt publication between checkpoint copies. Present two conflicting valid boot records or an old counter bound. | No premature durable acknowledgement. Uncertainty cannot authorize a trial, policy rollback or ID reuse. |
+| 08-AC · D7, D12, D14 | On a fresh volume with default settings, corrupt inline data, an external main stream and a named stream independently. Repeat across a save and snapshot. | Detect corruption before returning affected bytes. Each revision uses its own checksums. Never claim repair without a valid source. |
+| 08-AD · D12, D14 | Use live writes, explicitly opt out of user data checksums, write new blocks, then restore coverage. Separately remove a required checksum. | Live writes alone retain coverage. Only explicitly exempt external blocks may lack checksums. Metadata, inline bytes and earlier protected revisions stay protected. Report pending coverage during restoration and reject a missing required checksum. |
+| 08-AE · D14 | Run the nine-byte check above with acceleration enabled and forced off. Verify metadata and user data blocks, then substitute an IEEE CRC-32 that differs from the expected CRC-32C. Try an unsupported required algorithm in the loader and recovery environment. | Both paths yield `0xe3069283` for the check, accept the valid blocks and reject the substituted checksums. Unsupported formats cause a clear error before use. No reader silently skips verification. |
