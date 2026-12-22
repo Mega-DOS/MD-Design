@@ -1,0 +1,146 @@
+# 04 · Execution ABI
+
+*Co-authored by Mega-DOS contributors and OpenAI Codex.*
+
+**Draft for review** · Requires [01 Jobs and memory](01-jobs-and-memory.md) and [02 Reference machine](02-reference-machine.md) · Informs 06, 07 and 08
+
+The loader hands one physical image to the kernel. The assembler starts with a private address space and two file grants. This specification traces how the machine gets from the first boundary to the second.
+
+**Must** identifies an invariant. The file formats and extensions in A2 are settled. The AArch64 v1 layouts, values and limits are proposals. A v1 producer and consumer must agree on them. [05 Boot policy](05-boot-policy.md) decides which image can run. The [glossary](../../GLOSSARY.md) defines the shared terms.
+
+## A1 · Calls between C and assembly
+
+Use little-endian AArch64, the LP64 data model and the base [Arm procedure call standard](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst). A byte is 8 bits. C `int` is 32 bits. `long`, pointers and `size_t` are 64 bits. Shared records use explicitly sized unsigned fields. Keep compiler-specific layouts, bit fields and native pointers out of serialized records.
+
+| Boundary | Proposed v1 rule |
+| --- | --- |
+| Public C function | Fixed prototype. Pass integer and pointer arguments in `x0–x7`, then on the stack per AAPCS64. Return scalar results in `w0` or `x0`. Use caller-provided output buffers for larger results. |
+| Assembly helper | Preserve `x19–x29` and SP. Save the return address across nested calls. Allow linker use of `x16–x17`. Reserve `x18` for the platform. Keep SP 16-byte aligned and use no storage below SP. |
+| Floating-point and vector state | Keep the initial public interfaces integer-only. When enabled, preserve the low 64 bits of `v8–v15` across ordinary calls. A thread switch must preserve all enabled user state or deny access until restored. |
+| Other language runtimes | Export a C entry point. Keep object ownership, unwinding and runtime metadata on the originating side. Translate failures into explicit status values. |
+
+A pointer passed within one process borrows the stated byte range until return. A callee that queues work must copy the data or acquire an explicit longer-lived grant before returning. A pointer from one process has no meaning in another.
+
+## A2 · Object files, static libraries and program units
+
+Mega-DOS uses the [PE/COFF formats](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) for the following stages of a build.
+
+| Extension | Format | Role |
+| --- | --- | --- |
+| `.OBJ` | Relocatable COFF object | The compiler or assembler emits sections, symbols and link-time relocations. |
+| `.LIB` | Static COFF archive | The librarian indexes `.OBJ` members by symbol. The linker selects the members needed by the program. |
+| `.EXE` | PE32+ image | The linker emits one serialized Mega-DOS program unit. |
+
+For example, the linker can resolve a call from `COPY.OBJ` to a routine in `IO.LIB` and produce `COPY.EXE`. It resolves the COFF symbol references at link time and emits only the image base relocations needed at load time. The command runs without either build input. Renaming an object or archive to `.EXE` cannot make it executable.
+
+**Compatibility boundary.** A1 governs data widths and calling conventions. An ARM64 COFF machine tag alone cannot establish ABI compatibility. Reuse standard encodings where they serve Mega-DOS. Omit unused features and give any Mega-DOS extension an explicit identifier and version so tools can reject unsupported requirements. Preserve the meaning of standard fields.
+
+**Proposed bootstrap subset.** Start with ordinary sections, symbol and string tables, ARM64 relocations and indexed static archives. Read selected members within a bounded workspace. Leave import libraries, implicit linker directives, COMDAT selection and Windows debugging records outside the initial requirements. Diagnose unsupported features that affect the link, including the archive member and relocation site where applicable.
+
+**The loadable unit.** A native program unit has a manifest and typed streams for code, immutable data, writable data, relocations and its own resources. Flattening that unit produces a single [PE32+ image](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format). A self-contained command can run from that stream alone. An application can own multiple units and shared resources. Its [ZIP representation](../adr/0001-program-units-and-applications.md) belongs to application interchange.
+
+**Minimum for self-hosting.** The only file types the base system needs to understand are executable units and text files. Basic properties are optional. The proposed first implementation stores each linked unit directly as a PE32+ stream and uses plain text for sources, headers and build instructions. The filesystem handles `.OBJ` and `.LIB` as ordinary byte streams. Only the build tools interpret their contents.
+
+Both offline builds must work without extended properties, a type registry, ZIP, a general serialization service or a filesystem that can split a unit into named streams. The native toolchain must rebuild its own tools and produce every executable required for the next boot, including the platform loader.
+
+**Proposed AArch64 loader.** Derive one bounded description of the image from the PE headers and section table. Later, a native unit manifest can supply that same description directly. The same validation and mapping rules apply to both forms.
+
+- Check architecture, ABI, entry point, image size, section count, bounds and alignment before mapping. For each region distinguish initialized bytes, memory extent and permissions. [PE file alignment](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#section-table-section-headers) can round the raw size above the virtual size. Exclude padding, zero the uninitialized tail and clear unused bytes on exposed pages.
+- Statically link the bootstrap units. Reject unsupported directories or fix-ups that affect loading, unresolved imports, overlapping mapped pages, writable executable aliases and entry points outside aligned, initialized executable code. Reject out-of-range relocations before applying them. Keep the firmware loader’s relocation requirements separate from the fixed placement of the first kernel.
+- Link the kernel for a physical address reserved by the machine profile. Reject placement conflicts. User units link at virtual addresses in separate address spaces. Two drivers may use identical virtual addresses with distinct private backing pages.
+
+06 defines source restrictions. 09 specifies the supported COFF records, ARM64 relocation set, archive lookup and ABI compatibility checks. Its call graph checks must cover selected library members, assembly and immutable dispatch tables. Dynamic linking, plug-ins and application packaging are outside the bootstrap demonstration.
+
+## A3 · Disk loader entry and kernel entry
+
+The first Mega-DOS instruction belongs to a platform adapter. On AArch64 UEFI, emit the disk loader as a PE32+ [EFI application](https://uefi.org/specs/UEFI/2.11/02_Overview.html) with machine `0xAA64` and subsystem `10`. Use the firmware’s [`.EFI` naming convention](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html). Accept the [EFI image handle and system table](https://uefi.org/specs/UEFI/2.11/04_EFI_System_Table.html#efi-image-entry-point) through `EFIAPI`. A native adapter documents its reset state and source of hardware information. Both supply the loader with a memory map, hardware description, boot I/O and the ability to finish that I/O. An adapter unable to persist an attempt must report that limitation to 05.
+
+Finish policy selection and all boot storage operations before retiring platform services. On UEFI, obtain the current memory map and call [ExitBootServices](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html#efi-boot-services-exitbootservices). If the map key is stale, refresh the map and retry within a fixed bound using only permitted services. Recheck placement. On exhaustion stop or reset. Never branch on a failed exit.
+
+**Proposed kernel entry.** One non-secure core enters at EL1 with SP_EL1 selected, interrupts masked in DAIF, little-endian data access, MMU and data cache off. Quiesce boot DMA, clean dirty image and handoff data to the point of coherency and invalidate stale instruction cache entries before entry. The [Arm64 Linux boot protocol](https://docs.kernel.org/arch/arm64/booting.html) provides a precedent for these precautions.
+
+- Set `x0` to the physical address of the handoff directory and `x1` to its byte length. Clear `x2–x30`. Set SP to the aligned top of the designated bootstrap stack. Branch to the kernel entry without a return path.
+- The kernel must install its exception vectors and protected mappings before enabling interrupts or starting user code. Check the directory before using it to free memory or issue grants. Stop or reset on failure. A reset after a recorded trial consumes that attempt.
+- Retire loader memory only after the last reference and outstanding transfer end. Keep the bootstrap stack reserved through the stack switch. No peripheral driver retains a firmware callback.
+
+## A4 · Handoff directory
+
+**Common v1 header.** Both records in A4 and A5 begin on an 8-byte boundary. Bytes 0–3 are the four ASCII magic bytes in order. Bytes 4–5 hold version 1, 6–7 the fixed header size, 8–11 the entire record size in bytes and 12–15 zero. All numbers are little-endian. Limit each record to 65,536 bytes. Reject unknown versions, flags, nonzero reserved fields, truncation, trailing bytes or a mismatch with `x1`. Check each count against remaining bytes before multiplication.
+
+**Boot header `MDBH`, 96 bytes.** Installation, image, checkpoint and attempt references are opaque numbers. A reference conveys no authority. Physical addresses use the suffix `_pa`.
+
+| Byte offset | Fields in order | Meaning |
+| --- | --- | --- |
+| 16, 20 | `u32 region_count, module_count` | Region table follows the header. Module table follows the regions. |
+| 24, 26, 28 | `u16 path, flags` and `u32 reason` | Path 1 confirmed, 2 trial, 3 recovery, 4 local developer image. Flag bits 0, 1 and 2 report developer installation, reduced protection and armed independent watchdog. |
+| 32, 40 | `u64 installation, policy_generation` | Current installation and accepted trust policy. |
+| 48, 56, 64 | `u64 image, checkpoint, attempt` | Selected image and matching state. Recovery identifies its own image and has checkpoint zero. Only a trial carries a nonzero attempt. |
+| 72, 80, 88 | `u64 tree_pa, tree_bytes, watchdog_deadline` | Bounded device tree and absolute physical timer deadline in ticks, zero if unarmed. |
+
+Reason 0 means normal selection, 1 interrupted trial, 2 rejected candidate, 3 unavailable boot record, 4 no permitted pair, 5 failed recovery copy and 6 attempt write failed. Record the immediate cause in the header. Additional diagnostic history belongs to the boot log. Path 4 requires the developer flag. A developer installation keeps its flag even when running ordinary binaries.
+
+| Table | 32-byte entry in field order | Validation |
+| --- | --- | --- |
+| Region | `u64 physical, bytes, virtual`, `u32 owner`, `u16 kind, rights` | Nonempty whole pages in physical order, disjoint across all banks. Cover every RAM frame once. Exclude device registers. |
+| Module | `u32 id, role`, `u64 entry, recipe_pa, recipe_bytes` | Unique nonzero image-local ID. Role 1 kernel, 2 initial process, 3 driver, 4 service. Require one kernel and one initial process. |
+
+Region kinds are 1 free, 2 reserved, 3 loader workspace, 4 bootstrap stack, 5 handoff data and 6 module segment. Only segments carry a nonzero owner and a virtual address for that owner. Rights bits 0–2 mean read, write and execute. For other kinds set owner, virtual and rights to zero. Require exactly one bootstrap stack. Check each module’s entry point against its own executable segment. The kernel’s initial virtual address equals its physical address.
+
+Place the directory, device tree and startup recipes wholly inside reserved handoff data, in disjoint ranges. A recipe records the allowed device bindings, resources and initial connections for a user component selected under 05. The kernel entry uses a zero recipe address and length. 07 defines how the initial process redeems these descriptions for restricted grants. Device discovery alone must confer no access.
+
+**Encoding example for 04-D.** Eight regions and four modules require `96 + 8 × 32 + 4 × 32 = 480` bytes for the directory alone. Charge backing frames, recipes, tree and page tables separately where they occupy distinct RAM. Use these synthetic values to compare encoders. They do not describe a bootable release.
+
+- Use 4 KiB frames starting at `0x40000000`. The first seven regions occupy one frame each, in order — reserved, handoff data, stack, kernel, initial process, storage driver and file service. The eighth region contains the remaining 4,089 free frames.
+- Module IDs and roles are both 1, 2, 3 and 4 respectively. Each module has a single read-execute segment with its entry at the start. Use the physical address for the kernel and `0x10000` in each user address space.
+- Put the directory at the start of the handoff frame. The tree occupies 128 bytes at offset `0x200` in that frame. Each user module has a 16-byte recipe at offsets `0x300`, `0x310` and `0x320` respectively.
+- Use trial path 2, installation 1, policy 3, image 2, checkpoint 8 and attempt 41. Set flags, reason and deadline to zero.
+
+## A5 · Program launch
+
+After admission, create a private address space and install only the explicitly granted handles. Validate the complete record before making the process runnable. On failure unwind the partial launch and its new charges. Enter user code at EL0 with a private aligned stack, `x0` pointing to the read-only launch record in that process, `x1` its length and `x2–x30` zero. Initialize or disable all other user-visible state. No loader addresses, parent handles or stale stack contents may leak. The startup stub calls C and exits through A6. The record remains valid until process exit.
+
+**Launch header `MDLP`, 48 bytes.** Offsets 16 and 24 hold `u64` minimum and approved maximum in bytes for the entire job at launch. Check both against the admitted job. Offsets 32 and 36 hold `u32` grant and argument counts. Offset 40 holds a reserved zero `u64`. A later increase changes the live job guarantee. A launch record is a snapshot.
+
+1. Each 16-byte grant entry contains four `u32` fields in order — role, local handle, rights and flags. Initial file roles are 1 input, 2 output and 3 diagnostics. Rights bits 0 and 1 allow read and write. Flag bit 0 allows delegation. 10 assigns additional roles and type-specific rights. Reject unrecognized combinations.
+2. Each argument follows as a `u32` byte length and that many UTF-8 bytes, without embedded NUL or a terminator. Pad each argument with zeros to a multiple of four bytes. Supply no implicit arguments or environment.
+3. A handle is a nonzero 32-bit identifier resolved against the recipient’s live grants. Never reuse a retired value in the same process. Exhaustion must fail cleanly. Bound storage by the number of live grants. Treat recorded rights as descriptive. Recheck the live grant, scope and lifetime on every operation.
+
+**Assembler example.** A build requests 4–10 MiB and receives 7 MiB. Give the compiler a separate handle for launching the assembler in the same job. The compiler submits two grants with the launch request, one input and one output without onward delegation. The launch service installs them directly in the child. With no text arguments the assembler receives 80 bytes. Example grant entries are `(1, 11, 1, 0)` and `(2, 12, 2, 0)`. The assembler shares the same 7 MiB commitment. It can still use 11 after compiler exit. Cancelling the job expires both grants, including any derived mappings in surviving services.
+
+## A6 · Service calls and buffer lifetime
+
+**Proposed synchronous trap.** Use `svc #0` with `x8` selecting 0 for process exit or 1 for a call. Exit takes a 32-bit code in `w0` and never returns. A call uses this register contract. Zero-extend all 32-bit inputs.
+
+| Registers | Call input |
+| --- | --- |
+| `x0, x1` | Local handle and service operation, both 32-bit |
+| `x2, x3` | Request address in the caller and byte length |
+| `x4, x5` | Reply address in the caller and byte capacity |
+| `x6, x7` | Caller address of grant entries in A5 format and entry count |
+
+Limit request and reply to 256 bytes each and transfers to four grants per call. A zero length or count uses address zero. Snapshot input and validate bounds, access and delegation before delivery. Reject overlapping input and output. Resolve attachments in the sender and install fresh recipient handles with equal or narrower rights. For launch, the child is the recipient. The launcher never acquires a transferable copy. Transfer all attachments together or none. Numbers inside message bytes never transfer grants.
+
+Return status in `x0` and bytes delivered in `x1`, zero bytes on failure. Preserve SP and `x2–x30`. The caller treats condition flags as unspecified. A reply must fit in full. On failure after dispatch, report that the operation may have taken effect. Never retry a write automatically. The kernel must finish or abandon access to the caller’s buffers before returning. A queued operation needs its own copy or grant. For bulk data use a bounded shared region and check `offset ≤ size` and `length ≤ size − offset` before access. J4 in 01 governs revocation and outstanding DMA.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1, 2 | Malformed input or unsupported version/operation, respectively |
+| 3, 4 | Absent or expired handle, or insufficient rights, respectively |
+| 5, 6 | Capacity unavailable, or invalid memory range, respectively |
+| 7, 8 | Cancelled before delivery, or outcome uncertain after delivery, respectively |
+
+## Acceptance cases
+
+| Case | Exercise | Required observation |
+| --- | --- | --- |
+| 04-A · A1–A2 | Call assembly from C with nine integer arguments and call back into a distinct C helper. Check preserved registers, stack alignment and object relocations. | Both directions agree. An unsupported relocation names its input and fails the link. |
+| 04-B · A2 | Load two drivers at the same virtual address. Test a valid padded PE section, then a truncated section, an executable alias of writable data and an entry in zero-fill. | Private backing differs. File padding stays outside the logical section. Each malformed image fails before execution. |
+| 04-C · A3–A4 | Retire boot services and start the storage driver. Try a stale map key, overlapping frames, invalid counts and an unsupported header version separately. | Refresh a stale map within bounds. Reject unsafe handoffs. A valid boot reads a known block without loader I/O. |
+| 04-D · A4–A5 | Encode the two examples independently in C and assembly. Truncate a record, set a role to an unknown value and set a reserved byte on separate runs. | Sizes are 480 and 80 bytes. Producers agree byte for byte. Invalid variants grant no access. |
+| 04-E · A5–A6 | Run the assembler example. In a second run supply a test channel to a separate process. Send 11 as plain data, try onward delegation, then cancel during a call. | No new authority by copying. Delegation fails. Cancellation distinguishes undelivered work from uncertain completion. |
+| 04-F · A1, A6 | Queue a borrowed buffer, return, overwrite the source and expire a separate shared grant during I/O. | Queued work uses a copy or a live grant. Expired access stops. Physical pages stay charged until device access ends. |
+| 04-G · A2–A3 | Repeat both offline builds from 02 using only single-stream executable and text support. Omit optional properties and all package services. | A command copied as bytes still runs with explicit grants. The rebuilt disk loader starts the replacement system. |
+| 04-H · A1–A2 | Link `COPY.OBJ` against `IO.LIB` containing one required member and one unrelated member. Run `COPY.EXE` with neither input present. Repeat the link with an unsupported relocation in the required member. | The link map includes only the required archive member. The command runs independently. The failed link identifies the member and fix-up without replacing the working executable. |
+
+06 defines the C types and permitted declarations. 07 specifies service receive and reply operations, blocked threads, startup recipes and teardown. 08 defines persistent formats separately. 10 assigns service operations and defines how larger launches are prepared within bounded storage.

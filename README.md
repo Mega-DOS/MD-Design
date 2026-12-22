@@ -4,15 +4,21 @@ Design documentation for Mega-DOS.
 
 ## Draft specifications
 
-The first three specifications describe the same machine from different perspectives. They can be reviewed in parallel. See the [glossary](GLOSSARY.md) for shared terms.
+Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The execution ABI and boot policy can then be reviewed in parallel. They meet when the loader hands the selected image to the microkernel.
 
 | Draft | Question it answers | Informs |
 | --- | --- | --- |
 | [01 · Jobs and memory](docs/specs/01-jobs-and-memory.md) | What must a build be able to allocate, share and revoke? | 04 Execution ABI |
 | [02 · Reference machine](docs/specs/02-reference-machine.md) | What must fit and what must the hardware enforce? | 04 Execution ABI and 05 Boot policy |
 | [03 · Installation trust](docs/specs/03-installation-trust.md) | Which software may this installation boot, update and recover? | 05 Boot policy |
+| [04 · Execution ABI](docs/specs/04-execution-abi.md) | How do the loader, microkernel and programs exchange control, data and grants? | 06 Base languages, 07 Microkernel and HAL, 08 Disk and recovery |
+| [05 · Boot policy](docs/specs/05-boot-policy.md) | Which image gets control after a normal boot, failed trial or interrupted repair? | 07 Microkernel and HAL, 08 Disk and recovery |
 
 The acceptance cases describe work to verify. Implementation results belong with the corresponding [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues). Specification numbers identify documents independently of issue numbers.
+
+## Architecture decisions
+
+[0001 · Serialize program units as PE32+ and applications as ZIP](docs/adr/0001-program-units-and-applications.md) explains why the minimal system can run standalone programs before it supports application packages.
 
 ## License and attribution
 

@@ -10,6 +10,22 @@ Use binary units (KiB, MiB, GiB) for memory and other sizes outside disk capacit
 
 ### Programs and authority
 
+**Program unit**
+
+One linked body of code with its own data, resources and loading requirements. Its native form is a **filesystem object** with typed **streams** described by a **unit manifest**. Its single-stream representation is PE32+.
+
+**Unit manifest**
+
+The description of a **program unit** that identifies its constituent **streams** and how they form a loadable image.
+
+**Application**
+
+A **filesystem object** that brings together one or more **program units**, shared resources and other child objects as a single installable whole. Its portable representation is a ZIP package.
+
+**Application manifest**
+
+The description of an **application** that identifies its entry points, components, dependencies and permitted variants.
+
 **Job**
 
 A unit of work with a shared **memory guarantee** and a lifetime that bounds delegated authority. A build can span several **processes** in one job.
@@ -29,6 +45,14 @@ Authority to perform specific operations on a resource. A resource name alone ca
 **Grant**
 
 An assignment of a **capability** to a recipient with a scope, rights and lifetime.
+
+**Handle**
+
+A name a **process** uses for one of its live **grants**. Another process can use the same name for a different grant.
+
+**Launch record**
+
+The arguments, initial **handles** and **job** guarantees presented to a new **process**.
 
 **Delegation**
 
@@ -64,6 +88,44 @@ Extra capacity above a **job**’s guarantee, reserved for the lifetime of one o
 
 Storage explicitly designated for reconstructible data. Its contents may be discarded while no user is protecting them.
 
+### Filesystem objects and types
+
+**Filesystem object**
+
+An item with its own identity and properties. It can contain **streams** and child objects at the same time.
+
+**Property**
+
+A typed attribute of a **filesystem object**.
+
+**Stream**
+
+An independently accessible sequence of bytes belonging to a **filesystem object**.
+
+**Main stream**
+
+The default **stream** opened when no stream name is supplied. An object can have other streams without a main stream.
+
+**Plain file**
+
+A **filesystem object** with a **main stream**, no other streams and no children. An empty file has a main stream of length zero.
+
+**Directory**
+
+A **filesystem object** that holds children and has no **main stream**. An empty directory has no children yet.
+
+**Uniform type identifier (UTI)**
+
+A stable name for the type of a **filesystem object** or **stream**. A type can conform to several more general types.
+
+**Type registry**
+
+The system-wide catalog of known **UTIs**, their conformance relationships and the software that handles them.
+
+**Serialization service**
+
+The system service that flattens a native **filesystem object** into a portable byte stream and reconstructs objects from supported representations.
+
 ### Machine and installation
 
 **Reference machine**
@@ -98,9 +160,21 @@ A read-only version of the installed system software.
 
 A recoverable version of machine-wide state compatible with a **system snapshot**. Personal files and preferences have a separate history.
 
+**Boot pair**
+
+A **system snapshot** and the compatible **state checkpoint** selected together for startup.
+
 **Boot record**
 
-The small, stable record of the confirmed **system snapshot** and **state checkpoint**, any pending pair and the status of a **trial**.
+The small, stable record of the confirmed **boot pair**, any pending pair and the status of a **trial**.
+
+**Release manifest**
+
+The **distribution**’s authenticated description of a release, its components and the combinations permitted on each machine.
+
+**Handoff directory**
+
+The loader’s description of the selected boot target, memory in use and startup components for the microkernel.
 
 **Trial**
 
