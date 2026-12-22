@@ -136,6 +136,18 @@ The AArch64 target on which Mega-DOS must demonstrate an interactive workstation
 
 The process of reproducing the minimal system and the tools needed to build it, starting at disk bootloader entry.
 
+**Bootstrap core**
+
+The smallest part of the operating system needed to bring up the first isolated services. It remains resident as the microkernel.
+
+**Base system**
+
+The operating system together with the native tools required for the **bootstrap**, including any imported components.
+
+**Restricted C**
+
+Standard C23 with the explicit restrictions that apply to the **base system**. The native tools enforce those restrictions when building it.
+
 **Installation**
 
 One installed instance of Mega-DOS with an identity, a chosen **distribution** and a release or developer status.

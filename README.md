@@ -13,12 +13,15 @@ Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The e
 | [03 · Installation trust](docs/specs/03-installation-trust.md) | Which software may this installation boot, update and recover? | 05 Boot policy |
 | [04 · Execution ABI](docs/specs/04-execution-abi.md) | How do the loader, microkernel and programs exchange control, data and grants? | 06 Base languages, 07 Microkernel and HAL, 08 Disk and recovery |
 | [05 · Boot policy](docs/specs/05-boot-policy.md) | Which image gets control after a normal boot, failed trial or interrupted repair? | 07 Microkernel and HAL, 08 Disk and recovery |
+| [06 · Base languages](docs/specs/06-base-languages.md) | Which C and assembly can the base system use, and what must the native tools check? | 09 Native tools |
 
 The acceptance cases describe work to verify. Implementation results belong with the corresponding [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues). Specification numbers identify documents independently of issue numbers.
 
 ## Architecture decisions
 
 [0001 · Serialize program units as PE32+ and applications as ZIP](docs/adr/0001-program-units-and-applications.md) explains why the minimal system can run standalone programs before it supports application packages.
+
+[0002 · Start with C23 and justify each restriction](docs/adr/0002-restricted-c.md) explains when a risk or measured cost warrants restricting a feature in base-system code.
 
 ## License and attribution
 
