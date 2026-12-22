@@ -2,9 +2,9 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-**Planning research.** Which restrictions could the operating system, its self-hosting compiler and imported C ports all live with on an AArch64 machine with 16 MiB of RAM and no swap?
+**Planning research.** Which restrictions can protect the core, and how can we tell when a user program needs a tighter memory budget on a 16 MiB machine without swap?
 
-Start by evaluating predictable stack use, checked sizes and explicit failure paths. A tiny bootstrap core can get by with very little state. The compiler still has to handle its own largest input on the same 16 MiB machine. A rule that works in both places is a better candidate for the common profile.
+Start by evaluating stack use, checked sizes and explicit failure paths. [ADR 0003](../docs/adr/0003-core-and-userland.md) gives the core and selected critical programs the strictest checks. The compiler can use a recursive parser. Measure its stack and heap alongside the running system.
 
 ## What NASA and JPL actually published
 
@@ -26,17 +26,17 @@ Start by evaluating predictable stack use, checked sizes and explicit failure pa
 - **Memory.** Linux discourages [variable-length stack arrays](https://docs.kernel.org/process/deprecated.html#variable-length-arrays-vlas) and [unchecked calculations in allocation arguments](https://docs.kernel.org/process/deprecated.html#open-coded-arithmetic-in-allocator-arguments). CERT covers [unsigned wrap, lossy conversions and signed overflow (INT30–32-C)](https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/integers-int/), [bounds (ARR30-C)](https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/arrays-arr/arr30-c/) and [lifetime and allocation size (MEM30, 31, 35-C)](https://cmu-sei.github.io/secure-coding-standards/sei-cert-c-coding-standard/rules/memory-management-mem/).
 - **Porting costs.** TinyCC 0.9.27 [recurses when parsing unary operators](https://github.com/TinyCC/tinycc/blob/release_0_9_27/tccgen.c#L4400-L4570) and [uses nonlocal jumps for errors](https://github.com/TinyCC/tinycc/blob/release_0_9_27/libtcc.c#L500-L610). A strict ban requires changes to both mechanisms. Linux’s [file operations table](https://docs.kernel.org/filesystems/vfs.html#struct-file-operations) illustrates the dispatch model lost under a blanket function-pointer ban.
 
-## How a tiny core could share rules with a compiler
+## Comparing memory use in the core and compiler
 
 [NASA’s core Flight Executive, §5.10.1](https://github.com/nasa/cFE/blob/dev/docs/cFE%20Application%20Developers%20Guide.md#5101-memory-pool) illustrates a useful compromise. An application supplies a region of memory. The pool hands out blocks within it and accepts them back. Bookkeeping and alignment consume part of that region, and small returned blocks cannot always satisfy a larger request.
 
-For Mega-DOS, consider a single rule that forbids growing a task’s memory budget once it starts. The bootstrap core could use fixed buffers alone. The compiler could divide a reserved workspace among parsing, symbol storage and code generation, then reuse it between passes. This would adapt JPL rule 5 by permitting allocation inside the reservation. It gives no guarantee that the compiler will fit.
+The bootstrap core can often use fixed buffers. In the compiler, compare an ordinary heap with a reserved workspace split among parsing, symbol storage and code generation. Reuse storage between passes. Try both approaches with optional memory grants denied.
 
 Test the choice with the compiler’s own sources. Count stack space, pool metadata, the running OS and any simultaneous buffers. Try a deeply nested declaration and a link that exhausts the workspace. [SQLite’s allocation tests](https://www.sqlite.org/malloc.html) suggest a second check. Force one allocation at a time to fail, then check that the caller reports the problem, leaves the last bootable image intact and can try again.
 
-## Candidates to test under one Mega-DOS profile
+## Candidate rules to evaluate
 
-These are proposals for C in the base system, including its compiler and ports. None implies conformance to an external standard. Handwritten AArch64 assembly needs its own review of register use, stack bounds and the C calling convention.
+These are research proposals. [06 Base languages](../docs/specs/06-base-languages.md) records the adopted rules and which builds must pass them. None implies conformance to an external standard. Handwritten AArch64 assembly needs its own review of register use, stack bounds and the C calling convention.
 
 | Candidate | How to check it and what it costs |
 | --- | --- |

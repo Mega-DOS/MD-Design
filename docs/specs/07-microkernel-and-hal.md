@@ -24,7 +24,7 @@ The bootstrap core remains resident for the life of the system. Keep a mechanism
 
 The bootstrap and normal operation must work without control of EL2. Reserve EL2 for future virtualization, including a developer guest whose access to host resources is explicitly granted under [03 T4](03-installation-trust.md#t4--scope-of-trust).
 
-Use restricted C23 and AArch64 assembly under [06 Base languages](06-base-languages.md). Keep the assembly boundary small enough to audit and rebuild. A device driver included in the immutable release receives the same checks as a separately installed driver.
+Apply [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) to all privileged code, including any future nanokernel or hypervisor. Keep the assembly boundary small enough to audit and rebuild. Executive services require the core checks at EL0. A peripheral driver outside the Executive may opt into those checks as critical user software. Isolation and DMA policy still apply to every driver.
 
 Consumer builds must omit the machine monitor and its entry points, including fault and emergency paths. DOS may report a fault through authorized read-only inspection. Keep private buffers, usable handles and raw memory out of that report. A developer build may include the monitor under [03 T4](03-installation-trust.md#t4--scope-of-trust). A guest monitor cannot override host grants.
 
@@ -52,7 +52,7 @@ All kernel storage counts toward the **16 MiB physical limit with no swap**. Bou
 
 ## K4 · Threads, scheduling and faults
 
-**Keep the user in control under load.** On the [02 P1 workstation](02-reference-machine.md#p1--two-workloads-to-demonstrate), the user must be able to type, switch back to DOS, inspect a busy build and request its cancellation while the build competes for CPU and storage. The build should use spare capacity and continue to make progress during ordinary interaction. Mega-DOS makes no hard real-time deadline guarantee.
+  **Keep the user in control under load.** On the [02 P1 workstation](02-reference-machine.md#p1--two-workloads-to-demonstrate), the user must be able to type, switch back to DOS, inspect a busy build and request its cancellation while the build competes for CPU and storage. The build should use spare capacity and continue to make progress during ordinary interaction. Mega-DOS makes no hard real-time deadline guarantee.
 
 Preempt a running thread even when it never enters the kernel. Preserve the state required by A1, including any enabled user register state. Clear or restore that state before another thread uses it. A blocked thread consumes no execution time and retains its memory charge.
 

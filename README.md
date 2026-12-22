@@ -13,9 +13,10 @@ Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The e
 | [03 · Installation trust](docs/specs/03-installation-trust.md) | Which software may this installation boot, update and recover? | 05 Boot policy |
 | [04 · Execution ABI](docs/specs/04-execution-abi.md) | How do the loader, microkernel and programs exchange control, data and grants? | 06 Base languages, 07 Microkernel and HAL, 08 Disk and recovery |
 | [05 · Boot policy](docs/specs/05-boot-policy.md) | Which image gets control after a normal boot, failed trial or interrupted repair? | 07 Microkernel and HAL, 08 Disk and recovery |
-| [06 · Base languages](docs/specs/06-base-languages.md) | Which C and assembly can the base system use, and what must the native tools check? | 09 Native tools |
+| [06 · Base languages](docs/specs/06-base-languages.md) | Which C and assembly rules apply to the core, critical programs and ordinary userland? | [09 Native tools](docs/specs/09-native-tools.md) |
 | [07 · Microkernel and HAL](docs/specs/07-microkernel-and-hal.md) | How does the kernel start isolated services, enforce grants and decide when a driver fault requires a system stop? | 10 Services and DOS |
-| [08 · Disk and recovery](docs/specs/08-disk-and-recovery.md) | What must the loader and filesystem preserve across saves, updates and recovery? | 09 Native tools and 10 Services and DOS |
+| [08 · Disk and recovery](docs/specs/08-disk-and-recovery.md) | What must the loader and filesystem preserve across saves, updates and recovery? | [09 Native tools](docs/specs/09-native-tools.md) and 10 Services and DOS |
+| [09 · Native tools](docs/specs/09-native-tools.md) | How can the workstation build and check its own system and tools within 16 MiB? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 
 The acceptance cases describe work to verify. Implementation results belong with the corresponding [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues). Specification numbers identify documents independently of issue numbers.
 
@@ -24,17 +25,20 @@ The acceptance cases describe work to verify. Implementation results belong with
 - [File records and snapshots](research/filesystem-formats.md) compares APFS, Btrfs and NTFS. The [plain file experiment](research/plain-file-costs.md) measures how attribute packing and inline contents affect a proposed layout.
 - [AArch64 checksum options](research/filesystem-formats.md#aarch64-checksum-options) compares scalar CRCs on 4 KiB blocks and measures code size for the Cortex-A53.
 - [Scheduling priorities](research/scheduling-priorities.md) compares Linux, Windows, macOS and QNX for interactive work, audio and window composition.
-- [C coding guides](research/restricted-c-guides.md) examines restrictions for the base system and its native tools.
+- [C coding guides](research/restricted-c-guides.md) examines candidate restrictions for the core and ways to measure memory use in userland.
+- [TinyCC or a new native C compiler?](research/native-compiler.md) compares porting effort, host self-compilation, language probes and call cycles.
 
 ## Architecture decisions
 
 [0001 · Serialize program units as PE32+ and applications as ZIP](docs/adr/0001-program-units-and-applications.md) explains why the minimal system can run standalone programs before it supports application packages.
 
-[0002 · Start with C23 and justify each restriction](docs/adr/0002-restricted-c.md) explains when a risk or measured cost warrants restricting a feature in base-system code.
+[0002 · Start with C23 and justify each restriction](docs/adr/0002-restricted-c.md) explains when a risk or measured cost warrants restricting a feature for a given target.
+
+[0003 · Apply extra checks according to the program being built](docs/adr/0003-core-and-userland.md) explains why a compiler can use recursion while forbidding it in the microkernel.
 
 ## License and attribution
 
-OpenAI Codex co-authored the draft specifications, glossary, [C research notes](research/restricted-c-guides.md), [agent instructions](AGENTS.md) and [GitHub issue workflow](docs/agents/issue-tracker.md).
+OpenAI Codex co-authored the draft specifications, glossary, architecture decisions, [C research notes](research/restricted-c-guides.md), [compiler study](research/native-compiler.md), [agent instructions](AGENTS.md) and [GitHub issue workflow](docs/agents/issue-tracker.md).
 
 Original design documentation and artwork are licensed under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/). See [LICENSE.txt](LICENSE.txt).
 
@@ -54,4 +58,4 @@ Original artwork is offered under CC BY 4.0 to the extent rights exist. Credit M
 
 Run `python3 scripts/build-logos.py assets` to regenerate the SVGs. On macOS, run `swift scripts/render-svg.swift assets/mega-dos-avatar.svg assets/mega-dos-avatar.png 512 512` to regenerate the GitHub avatar.
 
-The generator, renderer, [storage model](scripts/model-storage.py), [identifier experiment](scripts/measure-identifiers.c) and [checksum experiment](scripts/measure-checksums.c) are available under the [MIT License](scripts/LICENSE).
+The generator, renderer, [storage model](scripts/model-storage.py), [identifier experiment](scripts/measure-identifiers.c), [checksum experiment](scripts/measure-checksums.c), [stack experiment](scripts/measure-stack.c) and [TinyCC probe](scripts/probe-tinycc.py) are available under the [MIT License](scripts/LICENSE).

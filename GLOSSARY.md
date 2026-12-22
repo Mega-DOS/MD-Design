@@ -218,11 +218,15 @@ The machine-specific part of the **bootstrap core** that controls privileged pro
 
 **Base system**
 
-The operating system together with the native tools required for the **bootstrap**, including any imported components.
+The operating system together with the native tools required for the **bootstrap**, including any imported components. This defines what must be rebuilt. The tools themselves are ordinary user programs.
+
+**Core**
+
+The privileged machinery of Mega-DOS and the Executive services. This includes the **HAL**, any nanokernel or hypervisor, and the microkernel. The Executive remains in user space. The **immutable core** separately defines which release software the distribution protects.
 
 **Restricted C**
 
-Standard C23 with the explicit restrictions that apply to the **base system**. The native tools enforce those restrictions when building it.
+Standard C23 with the additional requirements of [06](docs/specs/06-base-languages.md) for the **core** and explicitly selected critical user programs. The build target determines which checks apply, including to code linked from libraries.
 
 **Installation**
 

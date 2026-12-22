@@ -58,6 +58,8 @@ The precise trust record encoding, algorithms, thresholds and root provisioning 
 
 The immutable release core extends through trusted system services. It covers the loader, kernel, HAL, required drivers and libraries, policy enforcement, essential services, built-in DOS interpreter, update tools and recovery. In ordinary operation only a verified distribution update may replace those components. Local compilation, successful tests or administrator approval alone cannot change them.
 
+Release immutability governs replacement authority. [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) separately determines which programs require restricted C. Applying extra build checks to a user program confers no privilege or trust.
+
 - Owners may choose a different everyday shell, desktop, compiler or application library. Preserve protected copies. Independently installed peripheral drivers require isolation and a recovery path that works without them.
 - Only the chosen distribution may authorize an exact trusted device and driver combination for DMA without hardware isolation. Check the selected release’s authorization and current policy on every boot. A replacement driver receives no inherited exception. Disclose reduced protection. Enforce [requirement M5](02-reference-machine.md).
 - Compile the unrestricted machine monitor and its entry points out of consumer releases, including those with reduced protection. Provide read-only system inspection through authorized services. Inspection must reveal no usable capabilities or private contents.

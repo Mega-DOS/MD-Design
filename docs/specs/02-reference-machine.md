@@ -10,10 +10,12 @@ The smallest reference machine must let a person work while a program compiles. 
 
 ## M1 · Requirements for every port
 
-- Use 64-bit execution for the kernel, services and native programs. A full MMU must provide independent address spaces, hardware privilege separation and page permissions. Development and reduced-protection releases have the same minimum.
+- Target native 64-bit execution for the kernel, services and programs. A full MMU must provide independent address spaces, hardware privilege separation and page permissions. Development and reduced-protection releases have the same minimum.
 - Support preemptive scheduling, a timer, interrupt delivery, an interactive console and persistent block storage. Define how the loader discovers memory, reservations and devices. Account for the space needed by translation tables and device buffers.
 - Provide storage completion and ordering semantics sufficient for recoverable writes. Document how to make a write durable, detect failure and stop a device before retiring its buffers. Specification 08 defines the disk protocol.
 - Enforce the DMA rule in M5. Identify any protection the machine lacks. A port may run on larger hardware and exploit additional resources.
+
+**Portability.** When the code is equally simple, keep assumptions about pointer width in the target ABI. A future contributor may explore a 32-bit port independently.
 
 ## M2 · AArch64 reference configuration
 
@@ -92,4 +94,4 @@ Run each without swap or optional memory grants. Both must fit. A graphical desk
 
 **Offline independence.** Disconnect the network before the first build. From the DOS prompt on a developer installation, rebuild the disk loader, boot I/O code and static libraries, HAL, kernel, required drivers and services, DOS environment, compiler, assembler, linker, native checks and image tools from local sources. Boot the result from the guest disk without replacing host files. Verify new build identities for the loader, kernel and storage driver. Make the original tools unavailable and repeat the entire build using the replacement tools. Exercise mandatory diagnostics in both compiler generations. Closing other tools to free workspace is permitted for this workload.
 
-The bootstrap uses restricted C and assembly. Its compiler can subsequently build richer production tools on larger machines. Later, run an Objective-C application and a Swift application separately under the reference limit, including their runtimes. Their compilers may run elsewhere. Those application tests are independent of P1.
+The bootstrap uses C23 and AArch64 assembly. [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) identifies the components that require restricted C. The userland compiler must enforce those rules when building the core. It can subsequently build richer production tools on larger machines. Later, run an Objective-C application and a Swift application separately under the reference limit, including their runtimes. Their compilers may run elsewhere. Those application tests are independent of P1.

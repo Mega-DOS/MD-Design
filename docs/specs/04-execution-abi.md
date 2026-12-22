@@ -2,7 +2,7 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-**Draft for review** · Requires [01 Jobs and memory](01-jobs-and-memory.md) and [02 Reference machine](02-reference-machine.md) · Informs 06, 07 and 08
+**Draft for review** · Requires [01 Jobs and memory](01-jobs-and-memory.md) and [02 Reference machine](02-reference-machine.md) · Informs 06, 07, 08 and 09
 
 The loader hands one physical image to the kernel. The assembler starts with a private address space and two file grants. This specification traces how the machine gets from the first boundary to the second.
 
@@ -49,13 +49,23 @@ Both offline builds must work without extended properties, a type registry, ZIP,
 - Statically link the bootstrap units. Reject unsupported directories or fix-ups that affect loading, unresolved imports, overlapping mapped pages, writable executable aliases and entry points outside aligned, initialized executable code. Reject out-of-range relocations before applying them. Keep the firmware loader’s relocation requirements separate from the fixed placement of the first kernel.
 - Link the kernel for a physical address reserved by the machine profile. Reject placement conflicts. User units link at virtual addresses in separate address spaces. Two drivers may use identical virtual addresses with distinct private backing pages.
 
-06 defines source restrictions. 09 specifies the supported COFF records, ARM64 relocation set, archive lookup and ABI compatibility checks. Its call graph checks must cover selected library members, assembly and immutable dispatch tables. Dynamic linking, plug-ins and application packaging are outside the bootstrap demonstration.
+06 defines source restrictions. [09 Native tools](09-native-tools.md) will specify the supported COFF records, ARM64 relocation set, archive lookup and ABI compatibility checks. For restricted builds, its call graph checks must cover selected library members, assembly and immutable dispatch tables. Dynamic linking, plug-ins and application packaging are outside the bootstrap demonstration.
+
+### Initial stack size
+
+For [restricted builds](06-base-languages.md#c1--what-the-bootstrap-must-build), the linker checks the explicit stack budget under [09 N3](09-native-tools.md#explicit-stack-budgets). Ordinary programs, including the native tools, supply a stack allocation size without a static proof. Both use the same launch interface. The call graph and proof stay in the build.
+
+For a Mega-DOS user program, round the initial thread’s requested size up to a whole target page. Write that same byte count into both [PE32+ optional header fields](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-windows-specific-fields-image-only), `SizeOfStackReserve` at offset 72 and `SizeOfStackCommit` at offset 80. Both are little-endian `u64` values relative to the optional header. A native unit manifest supplies the same size. Exclude the guard page.
+
+The loader must reject truncated fields, zero, unequal or unaligned sizes, and any size that cannot be represented or mapped safely with its guard. A user module selected during boot carries the validated size in its A4 startup recipe so it can start after the loader retires. A5 uses this size for the initial thread only.
 
 ## A3 · Disk loader entry and kernel entry
 
 The first Mega-DOS instruction belongs to a platform adapter. On AArch64 UEFI, emit the disk loader as a PE32+ [EFI application](https://uefi.org/specs/UEFI/2.11/02_Overview.html) with machine `0xAA64` and subsystem `10`. Use the firmware’s [`.EFI` naming convention](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html). Accept the [EFI image handle and system table](https://uefi.org/specs/UEFI/2.11/04_EFI_System_Table.html#efi-image-entry-point) through `EFIAPI`. A native adapter documents its reset state and source of hardware information. Both supply the loader with a memory map, hardware description, boot I/O and the ability to finish that I/O. An adapter unable to persist an attempt must report that limitation to 05.
 
 Finish policy selection and all boot storage operations before retiring platform services. On UEFI, obtain the current memory map and call [ExitBootServices](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html#efi-boot-services-exitbootservices). If the map key is stale, refresh the map and retry within a fixed bound using only permitted services. Recheck placement. On exhaustion stop or reset. Never branch on a failed exit.
+
+**Early stacks.** Check the loader’s entry budget against the platform’s stack contract. The loader must reserve the kernel’s separately budgeted bootstrap stack in the A4 physical map before handoff. Neither stack depends on the Executive reading a user program header. The link checks still apply while translation is off. Guard pages take effect only once Mega-DOS controls the active mappings.
 
 **Proposed kernel entry.** One non-secure core enters at EL1 with SP_EL1 selected, interrupts masked in DAIF, little-endian data access, MMU and data cache off. Quiesce boot DMA, clean dirty image and handoff data to the point of coherency and invalidate stale instruction cache entries before entry. The [Arm64 Linux boot protocol](https://docs.kernel.org/arch/arm64/booting.html) provides a precedent for these precautions.
 
@@ -99,6 +109,16 @@ Place the directory, device tree and startup recipes wholly inside reserved hand
 
 After admission, create a private address space and install only the explicitly granted handles. Validate the complete record before making the process runnable. On failure unwind the partial launch and its new charges. Enter user code at EL0 with a private aligned stack, `x0` pointing to the read-only launch record in that process, `x1` its length and `x2–x30` zero. Initialize or disable all other user-visible state. No loader addresses, parent handles or stale stack contents may leak. The startup stub calls C and exits through A6. The record remains valid until process exit.
 
+### Stack allocation and guard pages
+
+The Executive takes the initial stack size from A2. For an additional thread, the creation request supplies an entry point and an explicit page-rounded size. Restricted builds use the linker-generated constant for that entry. Ordinary user programs can choose their worker stack sizes. No per-thread table or stack analysis is required at launch. The job guarantee in `MDLP` is unchanged.
+
+Before the thread runs, validate its entry point, positive whole-page size and address range, including room for the guard. Allocate the entire usable stack and charge it once against the job’s available guarantee under [01 J5](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). If the allocation or guard cannot be provided, fail creation and unwind the new charges. Never shrink the allocation to make a thread fit. Keep the stack until the thread has stopped.
+
+Where Mega-DOS controls the active page tables, each downward-growing stack must have one unmapped virtual page immediately below its usable range. Keep that page unavailable for other mappings for the lifetime of the stack. It consumes no backing frame. Account for any page-table storage separately. A guard access takes the [07 K4 fault path](07-microkernel-and-hal.md#waits-and-faults) without growing the stack. A large adjustment can skip the guard entirely, so restricted builds still require the link check.
+
+### Launch record
+
 **Launch header `MDLP`, 48 bytes.** Offsets 16 and 24 hold `u64` minimum and approved maximum in bytes for the entire job at launch. Check both against the admitted job. Offsets 32 and 36 hold `u32` grant and argument counts. Offset 40 holds a reserved zero `u64`. A later increase changes the live job guarantee. A launch record is a snapshot.
 
 1. Each 16-byte grant entry contains four `u32` fields in order — role, local handle, rights and flags. Initial file roles are 1 input, 2 output and 3 diagnostics. Rights bits 0 and 1 allow read and write. Flag bit 0 allows delegation. 10 assigns additional roles and type-specific rights. Reject unrecognized combinations.
@@ -134,7 +154,7 @@ Return status in `x0` and bytes delivered in `x1`, zero bytes on failure. Preser
 
 | Case | Exercise | Required observation |
 | --- | --- | --- |
-| 04-A · A1–A2 | Call assembly from C with nine integer arguments and call back into a distinct C helper. Check preserved registers, stack alignment and object relocations. | Both directions agree. An unsupported relocation names its input and fails the link. |
+| 04-A · A1–A2 | Check the AArch64 data model, including `static_assert(sizeof(size_t) == 8);`. Call assembly from C with nine integer arguments and call back into a distinct C helper. Check preserved registers, stack alignment and object relocations. | Both directions agree. An unsupported relocation names its input and fails the link. |
 | 04-B · A2 | Load two drivers at the same virtual address. Test a valid padded PE section, then a truncated section, an executable alias of writable data and an entry in zero-fill. | Private backing differs. File padding stays outside the logical section. Each malformed image fails before execution. |
 | 04-C · A3–A4 | Retire boot services and start the storage driver. Try a stale map key, overlapping frames, invalid counts and an unsupported header version separately. | Refresh a stale map within bounds. Reject unsafe handoffs. A valid boot reads a known block without loader I/O. |
 | 04-D · A4–A5 | Encode the two examples independently in C and assembly. Truncate a record, set a role to an unknown value and set a reserved byte on separate runs. | Sizes are 480 and 80 bytes. Producers agree byte for byte. Invalid variants grant no access. |
@@ -142,5 +162,8 @@ Return status in `x0` and bytes delivered in `x1`, zero bytes on failure. Preser
 | 04-F · A1, A6 | Queue a borrowed buffer, return, overwrite the source and expire a separate shared grant during I/O. | Queued work uses a copy or a live grant. Expired access stops. Physical pages stay charged until device access ends. |
 | 04-G · A2–A3 | Repeat both offline builds from 02 using only single-stream executable and text support. Omit optional properties and all package services. | A command copied as bytes still runs with explicit grants. The rebuilt disk loader starts the replacement system. |
 | 04-H · A1–A2 | Link `COPY.OBJ` against `IO.LIB` containing one required member and one unrelated member. Run `COPY.EXE` with neither input present. Repeat the link with an unsupported relocation in the required member. | The link map includes only the required archive member. The command runs independently. The failed link identifies the member and fix-up without replacing the working executable. |
+| 04-I · A2, A4–A5 | On the reference machine with 4 KiB pages, launch a user module with both stack fields set to 4,096. Repeat via a startup recipe. Try zero, unequal, unaligned and truncated fields separately. | Both valid launches give the initial thread one usable page. Malformed sizes fail before execution. |
+| 04-J · A2, A5 | Start two workers requesting 8 KiB each alongside a 4 KiB initial thread. Repeat with only 4 KiB remaining for the second worker. | The three stacks use 20 KiB of backing plus three unmapped guard pages. In the second run, creation fails without changing existing stacks or charges. |
+| 04-K · A3–A5 | Inspect the bootstrap stack before enabling translation. With protected mappings active, attempt to map the guard beneath a user stack, then write one byte below its usable range. | The physical bootstrap stack fits its budget without relying on a guard. The live guard stays unmapped. The write faults and adds no stack pages. |
 
 06 defines the C types and permitted declarations. 07 specifies service receive and reply operations, blocked threads, startup recipes and teardown. 08 defines persistent formats separately. 10 assigns service operations and defines how larger launches are prepared within bounded storage.
