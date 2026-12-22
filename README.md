@@ -14,8 +14,14 @@ Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The e
 | [04 · Execution ABI](docs/specs/04-execution-abi.md) | How do the loader, microkernel and programs exchange control, data and grants? | 06 Base languages, 07 Microkernel and HAL, 08 Disk and recovery |
 | [05 · Boot policy](docs/specs/05-boot-policy.md) | Which image gets control after a normal boot, failed trial or interrupted repair? | 07 Microkernel and HAL, 08 Disk and recovery |
 | [06 · Base languages](docs/specs/06-base-languages.md) | Which C and assembly can the base system use, and what must the native tools check? | 09 Native tools |
+| [07 · Microkernel and HAL](docs/specs/07-microkernel-and-hal.md) | How does the kernel start isolated services, enforce grants and decide when a driver fault requires a system stop? | 10 Services and DOS |
 
 The acceptance cases describe work to verify. Implementation results belong with the corresponding [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues). Specification numbers identify documents independently of issue numbers.
+
+## Design research
+
+- [Scheduling priorities](research/scheduling-priorities.md) compares Linux, Windows, macOS and QNX for interactive work, audio and window composition.
+- [C coding guides](research/restricted-c-guides.md) examines restrictions for the base system and its native tools.
 
 ## Architecture decisions
 

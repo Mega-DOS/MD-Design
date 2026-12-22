@@ -38,6 +38,18 @@ A program instance with a private address space inside a **job**. Its **threads*
 
 An independently scheduled execution path in a **process**.
 
+**Priority ceiling**
+
+The highest scheduling priority a **thread** may use under its current authority, including any priority inherited from a caller.
+
+**Interactive priority**
+
+The temporary preference Mega-DOS gives work that answers user input, including work performed for it by a service.
+
+**Soft real-time priority**
+
+Scheduling preference for work with a time by which its result is useful, such as refilling an audio buffer or composing a display frame. A missed deadline degrades the experience.
+
 **Capability**
 
 Authority to perform specific operations on a resource. A resource name alone carries no authority.
@@ -53,6 +65,14 @@ A name a **process** uses for one of its live **grants**. Another process can us
 **Launch record**
 
 The arguments, initial **handles** and **job** guarantees presented to a new **process**.
+
+**Startup recipe**
+
+The description of a selected startup component’s permitted resources, device bindings and initial connections. The component receives its **grants** at launch.
+
+**Service endpoint**
+
+A destination for calls to a particular instance of a service. A **grant** determines which operations a caller can request there.
 
 **Delegation**
 
@@ -139,6 +159,10 @@ The process of reproducing the minimal system and the tools needed to build it, 
 **Bootstrap core**
 
 The smallest part of the operating system needed to bring up the first isolated services. It remains resident as the microkernel.
+
+**Hardware abstraction layer (HAL)**
+
+The machine-specific part of the **bootstrap core** that controls privileged processor operations and hardware protection.
 
 **Base system**
 
