@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 224" role="img" aria-labelledby="title desc">
+  <title id="title">Mega-DOS mark</title>
+  <desc id="desc">A cyan floppy-disk M with a sunset and an SD-card inset.</desc>
+<g transform="translate(12 12)">
+  <g id="mark">
+    <path fill="#00e7e5" d="M0 15Q0 0 15 0H57L100 49 143 0H177L200 23V140H0Z"/>
+    <path fill="#1b0823" d="M151 12H174L185 23V53H151Z"/>
+    <path fill="#ffab72" d="M156 19H161V34H156ZM164 19H169V34H164ZM172 24H177V34H172Z"/>
+    <circle fill="#ffab72" cx="100" cy="100" r="43"/>
+    <path fill="#ff008e" d="M0 125H18V119H34V112H51V104H70V110H130V104H149V112H166V119H182V125H200V140H127V132L100 163 73 132V140H0Z"/>
+    <path fill="#ff008e" d="M0 168H72V180H0ZM128 168H200V180H128ZM0 188H72V200H0ZM128 188H200V200H128Z"/>
+  </g></g>
+</svg>

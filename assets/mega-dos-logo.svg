@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 908 224" role="img" aria-labelledby="title desc">
+  <title id="title">Mega-DOS</title>
+  <desc id="desc">The Mega-DOS sunset disk mark and geometric wordmark.</desc>
+<g transform="translate(12 12)">
+  <g id="mark">
+    <path fill="#00e7e5" d="M0 15Q0 0 15 0H57L100 49 143 0H177L200 23V140H0Z"/>
+    <path fill="#1b0823" d="M151 12H174L185 23V53H151Z"/>
+    <path fill="#ffab72" d="M156 19H161V34H156ZM164 19H169V34H164ZM172 24H177V34H172Z"/>
+    <circle fill="#ffab72" cx="100" cy="100" r="43"/>
+    <path fill="#ff008e" d="M0 125H18V119H34V112H51V104H70V110H130V104H149V112H166V119H182V125H200V140H127V132L100 163 73 132V140H0Z"/>
+    <path fill="#ff008e" d="M0 168H72V180H0ZM128 168H200V180H128ZM0 188H72V200H0ZM128 188H200V200H128Z"/>
+  </g></g>
+  <g id="wordmark"><path fill="#00e7e5" fill-rule="evenodd" transform="translate(246 44)" d="M0 108V0H22L45 36 68 0H90V108H66V42L45 74 24 42V108Z"/>
+<path fill="#00e7e5" fill-rule="evenodd" transform="translate(344 44)" d="M0 45Q0 22 23 22H47Q70 22 70 45V71H23V82Q23 88 31 88H68V108H23Q0 108 0 85ZM23 52H47V45Q47 41 41 41H30Q23 41 23 47Z"/>
+<path fill="#00e7e5" fill-rule="evenodd" transform="translate(422 44)" d="M0 45Q0 22 23 22H70V99Q70 121 47 121H5V101H43Q47 101 47 95V91H23Q0 91 0 70ZM23 46V67Q23 72 30 72H47V41H30Q23 41 23 46Z"/>
+<path fill="#00e7e5" fill-rule="evenodd" transform="translate(500 44)" d="M4 22H47Q70 22 70 45V108H23Q0 108 0 87V78Q0 59 23 59H47V45Q47 41 41 41H4ZM23 81V86Q23 90 29 90H47V76H29Q23 76 23 81Z"/>
+<path fill="#ff008e" fill-rule="evenodd" transform="translate(584 44)" d="M0 58H30V76H0Z"/>
+<path fill="#00e7e5" fill-rule="evenodd" transform="translate(628 44)" d="M0 0H49Q86 0 86 36V72Q86 108 49 108H0ZM25 23V85H47Q61 85 61 70V38Q61 23 47 23Z"/>
+<path fill="#00e7e5" fill-rule="evenodd" transform="translate(722 44)" d="M25 0H61Q86 0 86 25V83Q86 108 61 108H25Q0 108 0 83V25Q0 0 25 0ZM25 26V82Q25 85 30 85H56Q61 85 61 82V26Q61 23 56 23H30Q25 23 25 26Z"/>
+<path fill="#00e7e5" fill-rule="evenodd" transform="translate(816 44)" d="M24 0H80V23H30Q24 23 24 29V35Q24 41 30 41H56Q80 41 80 65V84Q80 108 56 108H0V85H50Q56 85 56 79V71Q56 64 50 64H24Q0 64 0 40V24Q0 0 24 0Z"/></g>
+  <path fill="#ff008e" d="M246 180H896V192H246Z"/>
+</svg>
