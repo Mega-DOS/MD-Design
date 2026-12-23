@@ -27,6 +27,7 @@ The acceptance cases describe work to verify. Implementation results belong with
 
 - [File records and snapshots](research/filesystem-formats.md) compares APFS, Btrfs and NTFS. The [plain file experiment](research/plain-file-costs.md) measures how attribute packing and inline contents affect a proposed layout.
 - [AArch64 checksum options](research/filesystem-formats.md#aarch64-checksum-options) compares scalar CRCs on 4 KiB blocks and measures code size for the Cortex-A53.
+- The [QEMU Arm virt storage review](research/virt-storage.md) compares DMA isolation on the PCI and MMIO paths and proposes a first-read experiment.
 - [Scheduling priorities](research/scheduling-priorities.md) compares Linux, Windows, macOS and QNX for interactive work, audio and window composition.
 - [C coding guides](research/restricted-c-guides.md) examines candidate restrictions for the core and ways to measure memory use in userland.
 - [TinyCC or a new native C compiler?](research/native-compiler.md) compares porting effort, host self-compilation, language probes and call cycles.
