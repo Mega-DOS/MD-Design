@@ -306,6 +306,28 @@ The system-wide catalog of known **UTIs**, their conformance relationships and t
 
 The system service that flattens a native **filesystem object** into a portable byte stream and reconstructs objects from supported representations.
 
+### Storage allocation
+
+**Slab**
+
+A contiguous region of filesystem blocks used to guide placement and combine nearby transfers.
+
+**Volume Parameter Block (VPB)**
+
+The stable identification and geometry record used to recognize a native volume and locate its checkpoints.
+
+**Checkpoint ring**
+
+A region whose banks take turns storing successive checkpoint copies.
+
+**Allocation group**
+
+A region of a partition containing adjacent **slabs** managed together for local space accounting. The partition retains allocation authority.
+
+**Emergency minimum**
+
+The capacity protected from ordinary use so publication, recovery and reclamation can finish safely.
+
 ### Machine and installation
 
 **Reference machine**

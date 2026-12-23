@@ -59,6 +59,16 @@ Suggested attribution: “Mega-DOS design materials by Mega-DOS contributors,”
 
 Third-party materials retain their own licenses and attribution notices.
 
+## Storage experiments
+
+See the [reclamation results](research/reclamation.md), [volume entry points](research/filesystem-entry-points.md) and [flash placement research](research/flash-allocation.md). Run the small ownership model, placement checks and integrated sparse 1 GiB simulation with Python 3. The scripts use the [MIT License](scripts/LICENSE).
+
+```sh
+python3 -B scripts/model-reclamation.py
+python3 -B scripts/model_rings.py
+python3 -B scripts/model-banks.py
+```
+
 ## Logo artwork
 
 The canonical artwork is the [horizontal logo](assets/mega-dos-logo.svg) and [square mark](assets/mega-dos-mark.svg). The [avatar SVG](assets/mega-dos-avatar.svg) adds a plum background. The [512 px PNG](assets/mega-dos-avatar.png) is for GitHub's profile picture upload.
