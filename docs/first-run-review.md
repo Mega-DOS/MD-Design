@@ -1,0 +1,61 @@
+# First-run design review
+
+*Co-authored by Mega-DOS contributors and OpenAI Codex.*
+
+**Recommendation.** Start adversarial review now. The ten drafts describe enough behavior to challenge the design. Concentrate the next writing on the boundaries where two implementers could follow the drafts and still produce incompatible components.
+
+This is a review guide. The [numbered specifications](../README.md#draft-specifications) remain authoritative. The runs below are proposed ways to collect evidence. Host experiments check individual assumptions. No guest boot or native rebuild is claimed here.
+
+## What counts as a first run?
+
+| Stage | Demonstration | Evidence to keep |
+| --- | --- | --- |
+| First independent read | On the 16 MiB AArch64 machine, enter the disk loader for a developer installation. Hand off one image. With loader I/O retired and swap unavailable, start the supervisor, console and storage paths. Read a known block through the isolated driver. | Pinned machine and disk inputs, reservations, physical page counts, startup grants, serial log and block comparison. A missing driver must fail before handoff. |
+| Working DOS | Mount the selected system and compatible state, construct a job namespace and reach the protected interpreter. Launch a fresh program, open and save a file, run `INFO`, cancel a busy job and reopen the saved revision after reset. | Trace one command through startup, grants, I/O, exit and cleanup. Repeat with denied access, a lost reply and an unsaved edit in another job. |
+| [P1 self-hosting](specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) | Demonstrate interactive development and two clean offline rebuilds and boots using replacement tools. Deny increases and optional allocations. Reserved swap may begin only after independent storage and the resident paging path work. | Physical peaks, fixed swap reservation, paging traffic, interactive response, build identities, diagnostic results and surviving edits. Repeat both workloads with swap off and record any shortfall. |
+| Consumer release | Exercise authenticated update, interrupted trial, rollback and independent recovery under the selected distribution’s policy. | Power-cut results, preserved user files, current policy, attempted pair and verified fallback. Keep this demonstration after self-hosting. Review the trust boundaries now. |
+
+The first read and prompt are useful places to stop and measure progress toward P1. A cross-built developer image can exercise both. It cannot establish offline independence.
+
+## Walk one command through the system
+
+Use `COPY SRC:HELLO.C WORK:HELLO.C` as an illustrative command. Keep a reader open on the destination’s old revision.
+
+1. Resolve the two roots in the job’s captured namespace. Identify the grants that authorize reading the source and replacing the destination. Deny the second right and check that the destination stays untouched.
+2. Launch the program with just its input, output and diagnostic grants. Show who owns publication of the output draft and how that ownership reaches the program. Trace one short read and write through the file service and driver.
+3. Close the output explicitly. Verify that acknowledgment follows durable publication, the existing reader still sees the old revision and a fresh open sees the new one. Exit, collect the status, drain retirement notices and compare resource charges with the starting state.
+4. Repeat with cancellation before close, then with power loss after publication but before the acknowledgment. Identify which outcome the caller can actually know. Preserve the previously durable file or the complete replacement.
+
+## First challenge for reviewers
+
+An editor opens a draft. It delegates access without publication rights to a helper in the same job. The editor exits while the helper or a delivered call still holds the target.
+
+- [01 J2](specs/01-jobs-and-memory.md#j2--delegation) allows a delegate to survive its sender’s exit.
+- [07 K5](specs/07-microkernel-and-hal.md#shared-target-lifetime) cannot send a last-reference notice while that target is still in use.
+- [08 D12](specs/08-disk-and-recovery.md#d12--atomic-saves-by-default) requires abandonment on loss of the publication owner unless publication has already been accepted.
+
+**Missing decision.** How does the file service observe loss of the publication owner, and what can a surviving delegate still use? Compare a separate, nondelegable publication target with an explicit owner-loss notification. Neither should allow an ordinary delegate to commit, keep an orphaned lock indefinitely or invalidate an unrelated open. Race owner loss against acceptance of a commit, then interrupt the write before it becomes durable. Last-reference cleanup alone cannot settle this.
+
+## What needs significant definition
+
+| When | Boundary | Smallest useful addition |
+| --- | --- | --- |
+| Before the first read | [02 M2–M5](specs/02-reference-machine.md#m2--aarch64-reference-configuration), [04 A3–A4](specs/04-execution-abi.md#a3--disk-loader-entry-and-kernel-entry), [07 K2](specs/07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) | Pin one QEMU machine, loader entry path, block controller, DMA route and permitted driver pairing. Write one bootable image map and startup recipe encoding. The 480-byte directory example tests offsets. Its recipe slots do not describe a bootable service. |
+| Before the first read | [01 J5](specs/01-jobs-and-memory.md#j5--admission-and-ordinary-allocation), [07 K3–K6](specs/07-microkernel-and-hal.md#k3--memory-and-authority) | Trace who can create an endpoint, redeem a recipe, map and pin a buffer, bind an interrupt, issue or revoke a grant and stop a worker. Give each operation a caller, input, failure and cleanup path. Account for all 4,096 frames with 4 KiB pages through handoff, the first read and cancellation. |
+| Before a usable prompt | [03 T1–T2](specs/03-installation-trust.md#t1--what-belongs-to-an-installation), [05 B1–B3](specs/05-boot-policy.md#b1--trusted-inputs-at-loader-entry), [08 D1–D3](specs/08-disk-and-recovery.md#d1--what-moves-together) | Specify the smallest developer disk that the image builder, loader and file service can all read. Locate installation mode, boot record, manifest, system and state roots, block maps and checksum copies. Demonstrate one durable save and reclaim its old blocks only after all readers and recovery roots let go. |
+| Before a usable prompt | [04 A5–A6](specs/04-execution-abi.md#a5--program-launch), [10 E1–E4](specs/10-executive-and-dos.md#interface-definition-language) | Encode one end-to-end command. Cover console input, path resolution, launch roles, effective rights, versioned operations, grant slots, result errors, waits, exit and cancellation. Specify where optional interface advertisements accompany launch handles. Show how two independent implementations exchange the same bytes. |
+| Before P1 | [01 J5–J7](specs/01-jobs-and-memory.md#memory-contract), [08 D2](specs/08-disk-and-recovery.md#vm-subvolume), [10 E2–E3](specs/10-executive-and-dos.md#e2--from-the-first-process-to-the-prompt) | Budget the actual resident service roster and emergency reserves. If paging is used, trace a fault with no free ordinary frames, full swap backing and a blocked storage client. Name the reserved frames, queue slots and lock order that let the pager, prompt and cancellation path progress. |
+| Before P1 | [04 A2](specs/04-execution-abi.md#a2--object-files-static-libraries-and-program-units), [06 C1–C7](specs/06-base-languages.md#c1--what-the-bootstrap-must-build), [09 N2–N5](specs/09-native-tools.md#n2--from-source-to-a-program-unit) | List the exact source, runtime and tool dependencies for both generations. Pin enough COFF relocations, archive selection, PE loading and call/stack evidence to build one real command. Identify critical services and include required IDL generation and Objective-C translation. Compare compiler candidates on that input. |
+| Before consumer release | [03 T3–T6](specs/03-installation-trust.md#t3--publisher-authority-and-verified-rotation), [05 B2–B6](specs/05-boot-policy.md#b2--stage-and-arm-one-trial), [08 D14](specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) | Specify durable trust and recovery records, distribution provisioning, ordering of redundant writes and supported migration paths. Interrupt each write in the A/7 → B/8 example. Verify that neither rollback nor repair can revive a spent trial or revoked release. |
+
+## Where review earns its time
+
+Ask each reviewer for a concrete sequence, the first disputed transition, who holds authority and memory there, and the result a test should observe. Separate conflicting requirements from missing decisions and performance hypotheses.
+
+1. **Exhaustion.** Can a caller pin the last ordinary frame by waiting for a reply whose destination must itself page in? Trace the resources needed to cancel that call without allocating.
+2. **Isolation.** Forge a target ID in the request, revoke a source during reply preparation, then restart the service with the same local ID. Check that neither a handle nor a retirement notice crosses into the replacement instance.
+3. **Progress.** Keep a shared endpoint busy with interactive calls and retirement notices. Stop one worker after delivery. Show which path still releases locks and lets the prompt cancel work.
+4. **Durability.** Interrupt a save after the new checkpoint becomes durable and before the editor sees its reply. Preserve the edit and prevent a blind retry. Repeat at the trial confirmation boundary with a newer publisher policy.
+5. **Independence.** Remove the original tools, generated sources and host build inputs before the second rebuild. Identify the first missing dependency, including the tool that builds the next boot image.
+
+**Stopping point for this pass.** Once a reviewer can follow the first read and one DOS command, including their failure paths, build those experiments. Use the results to choose table layouts, queue sizes, scheduling constants and compiler strategy. Leave richer object projections, application packaging, Swift, HTTP transport tuning, graphics, audio and the developer VM outside that work unless the first run exposes a dependency.

@@ -39,6 +39,12 @@ The compiler can exit after saving `COPY.ASM`. The assembler can then reuse the 
 
 A build must work with [plain streams](08-disk-and-recovery.md#d2--what-the-bootstrap-must-understand), without a type registry, named streams or package services. The detailed COFF records, ARM64 relocation set, archive lookup rules and ABI identification remain open.
 
+### Generating service interfaces
+
+Use an interface compiler to translate the [interface definition language (IDL)](10-executive-and-dos.md#interface-definition-language) into ordinary source. A C-only build can generate just the C headers, client routines and service dispatch it needs. Generate Objective-C protocols and proxy methods for clients that use them. Apply the target’s usual checks to every generated call under N3. The proposed tool can run as a separate step before compilation, releasing its memory before the language compiler starts.
+
+When a required component uses generated bindings, both offline generations must regenerate them from the IDL and rebuild the interface compiler locally. Include the generator, its inputs and any helper libraries in N5. A C client must be able to build without compiling a proxy or linking an Objective-C runtime.
+
 ### When a service needs Objective-C23
 
 As soon as a required service uses [Objective-C23](06-base-languages.md#objective-c23-in-the-executive), both offline builds must translate the original sources. Either use an integrated front end or run a native Objective-C23-to-C23 translator before the C compiler. Both must implement the service’s ARC ownership conventions, including cleanup on error. Both paths still emit AArch64 assembly. Count translation, intermediate files, runtime libraries and any metadata generation. Rebuild those tools and runtime components on the workstation. Supplying pretranslated C from a host fails the independence test.
@@ -192,3 +198,4 @@ Apply the restricted profile to the call-graph and stack-proof fixtures unless a
 | 09-P · N2–N3, N5 | When a required service uses Objective-C23, remove generated C, binaries and metadata before each clean rebuild. Rebuild the original sources and runtime with the tools available to that generation. | Both boots run the service. The second rebuild requires no original translator, host-generated C or old runtime library. |
 | 09-Q · N2–N3 | In a selected service, account for a message lookup and omit its indirect target. Restore both implementations, then exceed the budget in one. | The incomplete link fails. With complete records, the bound includes the more expensive destination even if a test calls only the cheaper one. The overrun blocks publication. |
 | 09-R · N1, N4–N5 | Run the interactive build and two offline generations with a declared swap reservation. Repeat both workloads with swap disabled. | Record the same measurements for both configurations, including any incomplete comparison. Verify each generation rebuilt its own paging dependencies. P1 requires successful completion only in the acceptance configuration. |
+| 09-S · N2–N3, N5 | When a required component uses IDL, remove generated bindings before each offline build. Regenerate a C inspection client and any required Objective-C proxy. Inspect their call graphs for a selected critical target. | The second generation uses the rebuilt interface compiler. The C client links alone without an Objective-C dependency. Each proof includes the generated calls. |

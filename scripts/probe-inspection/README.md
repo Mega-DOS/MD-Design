@@ -26,3 +26,25 @@ swiftc -swift-version 6 -warnings-as-errors -I . -module-cache-path "$out/cache-
     -D WITH_OBJC -Xcc -DWITH_OBJC main.swift "$out/objc.o" -framework Foundation -o "$out/objc"
 "$out/objc"
 ```
+
+## Interface discovery
+
+The separate [C experiment](discovery.c) compares three ways to discover four optional interfaces on each of 4,096 simulated opens under [10 E1](../../docs/specs/10-executive-and-dos.md#local-interface-discovery). Two processes use a Unix socket pair. Each synchronous exchange carries an 8-byte request and an 8-byte reply, including space for a mask in every variant. The fixture cycles through all 16 combinations and checks every answer and the number of exchanges. After warming up each variant it rotates their order over nine runs.
+
+| Mode | Discovery strategy | Total exchanges including opens | Median elapsed on arm64 macOS |
+| --- | --- | --- | --- |
+| 0 | One extra request per optional interface | 20,480 | 115.040 ms |
+| 1 | One extra request for all four | 8,192 | 47.327 ms |
+| 2 | Include the mask in the open reply | 4,096 | 22.861 ms |
+
+This measures the cost of extra synchronous exchanges on one host. It does not count context switches, perform file I/O, transfer grants, measure a network or predict Mega-DOS timings. All modes return the same information. Descriptor storage is a separate design choice.
+
+Run from this directory with assertions enabled. Each row gives the mode, exchange count and elapsed milliseconds. Sorting the nine rows within each mode puts its median fifth.
+
+```sh
+set -eu
+out=$(mktemp -d)
+clang -std=c23 -O2 -Wall -Wextra -Werror discovery.c -o "$out/discovery"
+"$out/discovery" > "$out/results"
+LC_ALL=C sort -k1,1n -k3,3n "$out/results"
+```

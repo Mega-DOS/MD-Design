@@ -2,7 +2,7 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-[ADR 0004](../docs/adr/0004-executive-languages.md) adopts ARC for the Executive’s local Objective-C instances. Fixed method tables and iterative destruction are proposals for [06](../docs/specs/06-base-languages.md#objective-c23-in-the-executive). The runtime implementation, ABI and system library remain open. A native translator must implement the ownership rules as well as message sends under [09](../docs/specs/09-native-tools.md#when-a-service-needs-objective-c23).
+[ADR 0004](../docs/adr/0004-executive-languages.md) adopts ARC for the Executive’s local Objective-C instances. [06 C2](../docs/specs/06-base-languages.md#dynamic-dispatch-and-method-replacement) requires fixed method bindings in every Executive service. Iterative destruction remains a proposal. The runtime implementation, ABI and system library remain open. A native translator must implement the ownership rules as well as message sends under [09](../docs/specs/09-native-tools.md#when-a-service-needs-objective-c23).
 
 ## What the linker can settle
 

@@ -11,11 +11,12 @@
 enum { length = 65536 };
 typedef struct { size_t owners; uint8_t bytes[]; } Block;
 static size_t copied, live;
-static bool failCopy;
+static size_t failureCountdown;
 size_t copiedBytes(void) { return copied; }
 size_t liveBlocks(void) { return live; }
-void resetCounts(void) { copied = 0; failCopy = false; }
-void failNextBlockCopy(void) { failCopy = true; }
+void resetCounts(void) { copied = 0; failureCountdown = 0; }
+void failBlockCopyNumber(size_t ordinal) { failureCountdown = ordinal; }
+void failNextBlockCopy(void) { failBlockCopyNumber(1); }
 
 static Block *fresh(size_t size)
 {
@@ -69,10 +70,7 @@ static Block *fresh(size_t size)
     Block **slot = &_blocks[i / _width];
     Block *old = *slot;
     if (old->owners > 1) {
-        if (failCopy) {
-            failCopy = false;
-            return false;
-        }
+        if (failureCountdown && --failureCountdown == 0) return false;
         Block *owned = fresh(_width);
         if (!owned) return false;
         memcpy(owned->bytes, old->bytes, _width);

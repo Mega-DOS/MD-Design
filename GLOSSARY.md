@@ -102,6 +102,10 @@ The service that manages the **Executive**’s **namespace** and constructs name
 
 A destination for calls to a particular instance of a service. A **grant** determines which operations a caller can request there.
 
+**Shared target**
+
+The [kernel binding](docs/specs/04-execution-abi.md#shared-targets) between one **service endpoint** instance and the service’s opaque ID for a live object. Different **grants** can refer to the same target with different rights. After the last reference ends, the kernel reuses the target record to notify the service.
+
 **Delegation**
 
 An expressly permitted **grant** derived from another grant. Each step can narrow the rights or shorten the lifetime. Neither can increase.
@@ -152,7 +156,11 @@ An individually identifiable resource exposed by the **Executive**. The responsi
 
 **Interface**
 
-A set of related operations with defined behavior that an **object** offers to callers. The caller’s **grant** determines which of those operations it may use.
+A set of related operations with defined behavior that an **object** offers to callers. The caller’s **grant** determines which of those operations it may use. An interface is a [first-class type](docs/specs/10-executive-and-dos.md#interfaces-as-types) in the **IDL**.
+
+**Interface definition language (IDL)**
+
+The language used to describe [Executive service interfaces](docs/specs/10-executive-and-dos.md#interface-definition-language) independently of the languages used by clients and services. An interface compiler generates the code that sends and receives calls.
 
 **Inspection**
 

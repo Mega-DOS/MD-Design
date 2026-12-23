@@ -7,6 +7,7 @@ size_t copiedBytes(void);
 size_t liveBlocks(void);
 void resetCounts(void);
 void failNextBlockCopy(void);
+void failBlockCopyNumber(size_t ordinal);
 @interface ByteStore : NSObject
 - (nonnull instancetype)initWithBlockSize:(size_t)n;
 - (nonnull ByteStore *)branch;

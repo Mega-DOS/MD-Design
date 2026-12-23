@@ -20,6 +20,32 @@ Executive services may use full C23 and [Objective-C23](06-base-languages.md#obj
 
 **Shared functions.** The editor, shell and command-line tools use the same Executive services. Use small libraries where several programs need the same complex operation. A library runs with its caller’s grants. For example, a reusable text reader can assemble a line across several reads. The file service controls which revision is open and whether another writer can open it. The editor can keep reading while the shell is stopped.
 
+### Objective-C base library
+
+Follow the [Clang source compatibility goal](06-base-languages.md#clang-source-compatibility). Keep public C interfaces usable from ISO C23. Use ordinary Objective-C classes, protocols and ARC for local implementations. The Executive must work without Foundation or an `NSObject` hierarchy. Host experiments may use platform frameworks when they identify those dependencies.
+
+**Proposed public root.** Start with two methods for constructing a local instance.
+
+```objective-c
+__attribute__((objc_root_class))
+@interface Object
++ (instancetype)alloc;
+- (instancetype)init;
+@end
+```
+
+The compiler supplies ARC operations and field cleanup. The runtime manages instance storage, reference counts, class metadata and message dispatch. Keep manual ownership operations out of the public interface. A subclass can implement [`-dealloc`](https://clang.llvm.org/docs/AutomaticReferenceCounting.html#dealloc) to relinquish a handle or other resource outside ARC. ARC supplies the superclass call. Cleanup must never publish a draft.
+
+**Local type information.** Provide runtime functions to query the actual class, its ancestry, declared protocol conformance and available selectors without sending an overridable message. Leave room for a proxy to describe itself differently through a method such as `-class`. Neither answer establishes authority. Use pointer equality for local instance identity. Express value comparison, hashing, copying and [service behavior](#proposed-interface-contracts) through protocols as needed.
+
+**Dispatch in services.** Follow [06 C2](06-base-languages.md#dynamic-dispatch-and-method-replacement). A service may select a different receiver for each request. It must never swizzle a method. Swizzling a proxy in an application cannot change the service’s method bindings or widen a grant. The service checks the live grant on every request, even when the proxy claims to support the operation.
+
+A service can expose thousands of inspectable objects through one receiver backed by a table of C records. A service handle and a local object pointer have separate lifetimes. Only objects exposed through the Executive require [inspection](#inspection-and-info).
+
+Start with caller-owned buffers, counted text and byte spans, typed status results and the collections a service actually uses. The [inspection experiment](../../scripts/probe-base/README.md) returns a small page of fields directly to a C caller. It needs no boxed numbers, dictionary or string conversion. Keep formatting in the DOS client. Add shared library facilities when a concrete service needs them.
+
+**Library dependencies in source.** Clang’s [object literals](https://clang.llvm.org/docs/ObjectiveCLiterals.html) can introduce class dependencies. For example, `@42` and `@[item]` expect `NSNumber` and `NSArray`. Prefer ordinary integers and typed buffers in base services. Indexed subscripting can use a method on a Mega-DOS class directly.
+
 ### What is an object?
 
 An **object** is a resource the Executive can refer to as an individual. Its service can tell whether two references still designate the same thing, when that thing ceases to exist and what a caller can do with it. The filesystem gives some objects persistence. [08 D4–D5](08-disk-and-recovery.md#d4--projecting-properties-from-typed-streams) already use this model for files and their projected contents.
@@ -94,9 +120,56 @@ An interface groups operations with the same meaning across implementations. Def
 
 A service checks each operation independently of [inspection](#inspection-and-info). For example, a successful lookup does not imply the caller can list adjacent entries.
 
-**Across processes.** Use the [04 A6](04-execution-abi.md#a6--service-calls-and-buffer-lifetime) handle and operation to select a versioned request. The service validates rights, lengths and fields before dispatch. A reply distinguishes transport failure from the service’s result. Objects returned by an operation require actual grant transfer, still open under [E4](#launching-a-tool). Never interpret an incoming integer as a local object pointer, method address or Objective-C selector.
+**Across processes.** Use the [04 A6](04-execution-abi.md#a6--service-calls-and-buffer-lifetime) handle and operation to select a versioned request. The service validates rights, lengths and fields before dispatch. A reply distinguishes transport failure from the service’s result. Return objects as [grant attachments](07-microkernel-and-hal.md#returning-grants). Never interpret an incoming integer as a local object pointer, method address or Objective-C selector.
 
 **Inside a service.** A typed C function or an Objective-C protocol can implement the same operation. A C client can read from either service. One call into a service can involve several local method calls. Keep receiver selection and runtime metadata private to the service. The [Readable probe](../../scripts/probe-readable.m) shows how a service might ask a local receiver to fill its own buffer. A client cannot select an arbitrary method by supplying a string.
+
+### Interface definition language
+
+Define each public Executive service interface once in a dedicated **interface definition language (IDL)**. The [interface compiler](09-native-tools.md#generating-service-interfaces) generates client calls and service dispatch from the same declaration. An Objective-C proxy implements each declared method as an ordinary call to the C binding. A service can keep private protocols and helper methods local. Reject unknown operations before calling an implementation.
+
+**Proposed first vocabulary.** Give each interface a stable identity and version and each operation a stable number. Never reuse a retired number within that interface. Describe requests, replies and service errors with fixed-width integers, booleans, enumerations, records and bounded byte or element sequences. Distinguish a transferred grant from every numeric field. Declare the required rights and the operation’s effects on shared state. Keep transport failures separate from service results. Leave the spelling and encoding open. See [Cap’n Proto’s numbered declarations](https://capnproto.org/language.html) and [FIDL’s bounded vectors and typed handles](https://fuchsia.dev/fuchsia-src/reference/fidl/language/language).
+
+For a local call, check maximum encoded request and reply sizes, including framing, against [04 A6](04-execution-abi.md#a6--service-calls-and-buffer-lifetime). Reject an oversized inline declaration or use an explicit bulk transfer. Check actual lengths and grant attachments again at the receiver. The service checks live authority and the operation’s preconditions even for calls made without the generated client.
+
+For example, fetching an inspection page leaves the target untouched. Reading the next bytes from an open consumes them for every holder of that cursor. If delivery succeeded and the reply was lost, report the uncertainty under [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies). A generated proxy must never silently repeat a consuming read.
+
+### Interfaces as types
+
+**Interfaces are first-class IDL types.** An operation can accept or return a `Readable`, and a record can contain one. The value refers to an object through a grant. A file open, a ZIP member and a remote stream can all satisfy the same contract. An interface reference crossing a process boundary requires real grant transfer even when nested inside a record. Each returned reference uses one [reply grant slot](07-microkernel-and-hal.md#returning-grants), including a reference implementing several interfaces.
+
+**Proposed composition.** Write `Readable & Seekable` to require both interfaces on the same object through one grant. For an open, both operations use the same cursor. Deliver the complete result or report failure. A pipe offering only `Readable` can satisfy a copier but cannot satisfy this result. Two independent references require two fields. Never combine separate grants implicitly.
+
+Keep each operation’s identity within its declaring interface. Reversing the order of the interfaces changes nothing. A common combination can have a local type alias without a new interface number, extra handle or additional request. Use [Objective-C protocol lists](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/WorkingwithProtocols/WorkingwithProtocols.html) such as `id<Readable, Seekable>` and [Swift protocol composition](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/protocols/#Protocol-Composition) such as `any Readable & Seekable`.
+
+**A narrower type leaves the grant unchanged.** A local routine accepting `Readable` can use the same reference without reopening the stream. A cast may recover a method the type omitted. To give a helper process read access alone, explicitly [delegate](01-jobs-and-memory.md#j2--delegation) a grant without seek rights. Even a proxy implementing both methods cannot use that grant to seek. Recheck rights on each operation. Revocation affects all views of the revoked grant.
+
+### Local interface discovery
+
+**Discover interfaces locally.** Supply the caller’s view of the interfaces with the reference. Testing for a known interface must require no additional IPC or HTTP request, even on first use. The result type already promises its required interfaces. For example, `Readable & Seekable` needs no extra description of either one. A result promising only `Readable` can advertise optional seeking.
+
+**The advertised interfaces and their versions must remain fixed for the lifetime of each handle.** Establish the set when delivering the handle, including any optional interfaces. A new handle to the same object may advertise a different set. Delegation filters the new holder’s view without changing the original. A change in object state, an operation failure or a later inspection cannot add, remove or upgrade an interface on an existing handle.
+
+For example, a stream may initially permit only sequential reading. Once the service has buffered the complete stream, it can offer seeking through a new handle. The original handle still advertises sequential reading alone. A client can keep using its original view without checking for interface changes.
+
+**Proposed representation.** Have the IDL compiler generate one read-only descriptor per result contract and version. All matching references in a process share it. Give each declared optional interface and version a stable bit position within that contract. Include the presence mask in the existing exchange. Leave out the mask when there are no options. Never send a pointer or depend on another process’s table indices. For replies, associate each mask with its attachment by position. Keep it in the reply bytes, separate from the A5 grant entry.
+
+Filter the mask for the recipient before delivery, including on delegation. A clear bit means “not advertised here” and reveals no reason. Two callers may see the same support for seeking while only one has permission to seek. Keep rights, lifetime, cursor and object identity out of shared descriptors. Use [inspection](#inspection-and-info) for current properties and permitted operations. Check the live grant at use. Revocation ends access through the handle. A cached answer cannot restore it.
+
+For 4,096 references, a packed array of 32-bit masks takes 16 KiB. A 32-bit index into a table of distinct combinations takes the same space before counting the table. Measure larger sets before adding a dynamic registry. The [host experiment](../../scripts/probe-inspection/README.md#interface-discovery) compares the cost of separate queries and including the mask in the original reply.
+
+### Local calls and network RPC
+
+Use kernel-mediated IPC locally. **HTTP is the standard transport for network RPC.** Keep the interface independent of its transport bindings, as in [WSDL 2.0](https://www.w3.org/TR/wsdl20/). The local build must work offline without an HTTP stack. A network binding can map an operation to an HTTP method and route without changing the service contract. Negotiate HTTP versions separately, allowing fallback through HTTP/1.1.
+
+**Proposed network binding.** Expose only explicitly selected operations. A route identifies a target. The service must authorize each remote call. A path, a serialized local handle or a client’s declaration of rights cannot supply a grant. Leave local grant transfers unexported until the network binding defines equivalent delegation, lifetime and revocation rules.
+
+| Operation | Proposed HTTP mapping | Reason |
+| --- | --- | --- |
+| Fetch an inspection page | `GET /objects/{object}/inspection/{page}` | The page can change between requests. Filter it for this caller and return [`Cache-Control: no-store`](https://www.rfc-editor.org/rfc/rfc9111.html#section-5.2.2.5). |
+| Consume bytes at an open’s cursor | `POST /opens/{open}/read` | Advancing the shared cursor is an intended state change. Report a lost outcome even if the client reconnects using another HTTP version. |
+
+Check the mapping against the operation’s [safety and idempotency](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2). For example, reject a consuming read mapped to `GET`. Connection fallback cannot justify replay after possible delivery. Keep streaming, payload formats and network authentication open for the networking design. [Smithy’s HTTP bindings](https://smithy.io/2.0/spec/http-bindings.html) illustrate how to specify routes separately from operation behavior.
 
 ### Protocols and Swift clients
 
@@ -143,9 +216,19 @@ In the [generation experiment](../../scripts/probe-indices/README.md), replacing
 
 A checked operation must validate the generation, bounds and element boundary before use. Report a stale index separately from normal end. Protect validation and access together with the same lock or use one immutable version throughout. Publish contents and generation together. Never recycle a generation on address reuse or counter wrap. If no fresh value remains, refuse the structural change. Bare integer indices carry no generation. Bounds-check them and require callers to discard them on invalidation or use a checked position instead.
 
-**Open design question.** The [copy-on-write experiment](../../scripts/probe-cow/README.md) tests an Objective-C collection that shares storage between independent copies and a Swift value that uses the same storage. [08 D10](08-disk-and-recovery.md#d10--object-identity-across-names-and-histories) separately defines file identity, clones and revisions.
+### Copy-on-write collections
+
+**Independent values.** Editing one local collection value must leave its copies unchanged. This covers the elements stored in each position and their order. If an element refers to a mutable object, two copies can still refer to that same object. Copying a collection of handles cannot duplicate a grant, give an open a second cursor or publish a file edit.
+
+**Objective-C storage.** Ordinary assignment of an object pointer creates another reference to the same instance. Provide an explicit operation to branch a collection into an independent descriptor. Descriptors can share backing storage. The Objective-C implementation owns the decision to copy payload bytes. Before a write, isolate the affected shared storage. Reuse private storage when safe. Keep mutable access exclusive throughout the edit. A change in storage alone preserves [index validity](#when-indices-expire).
+
+**Swift values.** Wrap the descriptor in a private owner. Assignment can share the owner. Before mutating, branch the descriptor if the wrapper cannot establish exclusive ownership. Even a unique owner can refer to shared blocks, so leave payload copying to the Objective-C implementation. Never expose a mutable alias to a value’s private storage. When wrapping an externally mutable collection, take an independent branch first.
+
+**Memory.** Charge storage to the job under [01 J5](01-jobs-and-memory.md#reservations-within-a-job). The allocator and collection library handle preparation and cleanup. The kernel needs no collection-specific operation. For a fallible edit, prepare the entire change before publishing the new contents and any new generation together.
 
 **Proposed allocator example.** Copy a 64 KiB buffer in sixteen shared chunks of 4 KiB. If an edit touches two shared chunks, [prepare the operation](01-jobs-and-memory.md#reservations-within-a-job) with 8 KiB of private payload space plus any required metadata and scratch space. Keep the affected range exclusive while editing. For a fallible edit, return an error on preparation failure and leave both copies and their indices intact. A promise to write anywhere in the buffer would need room for all sixteen chunks in the worst case. If the application requires the edit to proceed and cannot obtain the memory, [stop the process](01-jobs-and-memory.md#when-an-application-runs-out-of-memory).
+
+**Objective-C library experiment.** The [host probe](../../scripts/probe-cow/README.md#value-assignment-in-objective-c) uses Clang’s ARC-managed structures and passes a variable’s address to an edit function. The function branches once per batch and replaces the caller’s descriptor on success. Use existing language constructs for independent edits. Preserve ordinary pointer assignment. The choice of library interface and storage granularity remains open.
 
 ## E2 · From the first process to the prompt
 
@@ -261,10 +344,9 @@ Use the saved revision of `COPY.C`. Give the compiler input, a private output dr
 
 **Proposed launch path.** Start with the three roles in [04 A5](04-execution-abi.md#a5--program-launch). Check job admission, the selected executable, stack sizes and every grant before making the child runnable. Install launch attachments directly in the child. Giving a program permission to start an assembler does not by itself let the assembler inherit the program’s files.
 
-Two interface questions remain open.
+**Returning handles.** The generated caller reserves the maximum number of returned references for the operation, up to four under [04 A6](04-execution-abi.md#a6--service-calls-and-buffer-lifetime). For example, opening a source as `Readable & Seekable` needs one slot. The service prepares one open and returns its grant with the reply under [07 K5](07-microkernel-and-hal.md#returning-grants). On refusal it can return just an error. Check the result, attachment count, roles, rights and interface advertisements together before exposing a proxy. Release all received handles on a malformed result. Never retry an open merely because the reply was lost.
 
-- **Returning a new grant.** [04 A6](04-execution-abi.md#a6--service-calls-and-buffer-lifetime) transfers grants with a request. [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies) currently replies with bytes. For an open that creates a grant, define how the kernel installs it in the caller and what happens if cancellation wins. Copying a server’s handle number into the reply cannot transfer authority.
-- **Larger launches.** A call can carry 256 bytes and four grants. Define bounded preparation for larger argument lists and grant sets, including who pays for staging, how cancellation frees it and when to recheck grants. Keep a small launch possible in one call. Additional role numbers, operations and rights remain open.
+**Larger launches remain open.** A launch request can carry 256 bytes and four grants. Define bounded preparation for larger argument lists and grant sets, including who pays for staging, how cancellation frees it and when to recheck grants. Keep a small launch possible in one call. Additional role numbers, operations and rights remain open.
 
 ## E5 · When a service fails
 
@@ -313,3 +395,12 @@ Later, try the same executable in a window. Which services have to change when t
 | 10-U · E1 | Traverse a dense byte buffer and a page of variable-length records. Advance one copy of a saved index, revisit the original through a slice and repeat the traversal. Try foreign, expired, interior and end positions through the checked record step. | Valid positions preserve traversal order without per-step object allocation. Invalid steps leave output unchanged. The end follows every valid element index. No operation moves a service cursor. |
 | 10-V · E1 | Save an element index and the end of `AB`. Replace `B` with `X`, preserve a snapshot, then prepend `Z`. Try an unrelated view with identical contents, reuse its storage and force generation exhaustion. | Replacement preserves the position. Both old indices fail on the structurally edited view. The saved element works on the snapshot. Unrelated views reject it. Exhaustion leaves data and valid indices intact. |
 | 10-W · E1–E3 | Start the pager after the independent read. Inspect a job with the E3 grant while its usage grows from 2 MiB to 6 MiB, all initially resident. Evict 1 MiB, then request cancellation under pressure. | Initially all 2 MiB stay resident. After eviction, report 5 MiB resident out of 6 MiB allocated. The 4 MiB floor and 7 MiB commitment remain unchanged until cancellation. The prompt stays usable. |
+| 10-X · E1 | Assign an Objective-C reference, branch its collection and edit each in turn. In Swift, assign a collection value and edit two separate shared blocks through the copy. | Reference aliases observe each other’s changes. The branch and Swift copy each isolate their edits. The store protects shared blocks even when the Swift owner is unique. Same-position edits preserve valid indices. |
+| 10-Y · E1 | In a fallible batch, edit two shared blocks. Fail the second allocation after preparing the first change. Retry with sufficient memory. | Failure leaves both values and their indices unchanged and releases temporary storage. Success publishes both edits together. The other copy retains its original contents. |
+| 10-Z · E1 | Request a job report through a shared C header from an Objective-C service. Vary the grant and output capacity. Inspect the linked dependencies. | With Foundation absent, the service returns only authorized fields and reports refusal or inadequate space without partial output. The client needs no Objective-C declarations. |
+| 10-AA · E1 | Give a local proxy a read-only grant. Query its actual class and protocols, then have it advertise write support and attempt a write. Revoke its grant and retry a read through the same instance. | Local metadata still identifies the proxy. The service refuses the write and the later read. Neither request changes the open’s cursor or contents. |
+| 10-AB · E1 | Generate C and Objective-C clients from one declaration. Have each read through a shared open, losing the first reply after delivery. Submit a malformed length directly to the dispatcher. | The first caller learns that the outcome is uncertain. A trace shows one request for that read. The second read starts at the advanced cursor. The malformed call never reaches the implementation. |
+| 10-AC · E1 | With networking absent, fetch a local report. When the network binding is available, export inspection alone and try the same request with equivalent and then narrower rights. Attempt a consuming read by guessing its route. | The local client needs no HTTP library. Equivalent grants expose the same fields for the same revision. The narrow response omits hidden facts. The unexported read leaves the cursor unchanged. |
+| 10-AD · E1, E4 | Request `Readable & Seekable` first from a pipe, then from an open on `ABCDE`. Seek to offset 2. Delegate read alone to a helper, have it read a byte and attempt a seek, then read through the original grant. | The pipe yields no partial result. The helper gets `C`. Its seek fails without moving the cursor. The original holder gets `D`. Revoking the parent grant stops further calls through both grants. |
+| 10-AE · E1 | Deliver references of the same type with seek support visible and allowed, visible and denied, or hidden. Trace the first and repeated local queries. Revoke the first grant before use. | Discovery makes no extra calls. The first two advertise seeking. The third reveals no difference between hidden and absent support. Neither the revoked nor the denied grant permits a seek. |
+| 10-AF · E1 | Deliver a handle advertising Readable v1 without seeking. Finish buffering, then deliver a second handle to the same stream advertising Readable v2 and Seekable v1. Inspect both, fail a seek and revoke the second grant independently. | The first handle keeps its original interfaces and versions throughout. The failed seek leaves the second advertisement intact. Revocation stops use of the second handle and leaves the first usable. |

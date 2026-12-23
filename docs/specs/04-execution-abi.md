@@ -131,6 +131,26 @@ Where Mega-DOS controls the active page tables, each downward-growing stack must
 
 A service may implement operations in C23 or Objective-C23. The [interface contract](10-executive-and-dos.md#proposed-interface-contracts) uses the same handles, operations and bounded data in either case. Keep object pointers, selectors, class layouts, ownership conventions and exceptions within the process.
 
+**A call must support up to four grants in the request and up to four in the reply, independently.** The caller chooses how many reply grants it will accept, including zero. A successful exchange delivers the reply bytes and all returned grants together. A transport failure delivers neither. A handle number in message bytes carries no authority.
+
+### Shared targets
+
+**A service grant must name a shared target.** A target binds one service endpoint instance to an opaque ID for one live object. The kernel obtains the target and effective rights from the invoked grant. The caller supplies its handle and operation as before. It cannot select another target by copying an ID into the request. Keep the ID out of the A5 transfer record. Two grants to the same target can have different rights, lifetimes and delegation rules.
+
+The service assigns an ID when issuing the first grant. In the proposed v1 layout use increasing nonzero 64-bit IDs per endpoint instance. Reject reuse and exhaustion. Delegation refers to the same target. Two independent opens of one file have different targets. A persistent file ID cannot identify an open.
+
+**Proposed receive results.** Extend [07 K5](07-microkernel-and-hal.md#shared-target-lifetime) with kernel-supplied results outside the caller-controlled bytes. The receiving service knows the endpoint from its receive handle. Preserve SP and `x5–x30` on receive. Zero-extend 32-bit results. Call and reply keep the preservation rule below.
+
+| Receive outcome | `x0` | `x1` | `x2` | `x3` | `x4` | 336-byte record |
+| --- | --- | --- | --- | --- | --- | --- |
+| Call | 0 | Nonzero reply handle | Reply grant capacity | Target ID | Effective rights | Request and attachments |
+| Last reference | 0 | 0 | 0 | Retiring target ID | 0 | All zero |
+| Failure | Status | 0 | 0 | 0 | 0 | Unchanged |
+
+A successful receive with no reply handle is a kernel retirement notice. It grants no authority, consumes no grant slot and takes no reply. Only the kernel can produce that result. An ordinary message containing the same bytes still arrives with a reply handle.
+
+### Calling a service
+
 **Proposed synchronous trap.** Use `svc #0` with `x8` selecting 0 for process exit or 1 for a call. Exit takes a 32-bit code in `w0` and never returns. A call uses this register contract. Zero-extend all 32-bit inputs.
 
 | Registers | Call input |
@@ -138,11 +158,16 @@ A service may implement operations in C23 or Objective-C23. The [interface contr
 | `x0, x1` | Local handle and service operation, both 32-bit |
 | `x2, x3` | Request address in the caller and byte length |
 | `x4, x5` | Reply address in the caller and byte capacity |
-| `x6, x7` | Caller address of grant entries in A5 format and entry count |
+| `x6, x7` | Address of outgoing request grants in A5 format and entry count |
+| `x9, x10` | Address of writable reply grant entries in A5 format and capacity in entries |
 
-Limit request and reply to 256 bytes each and transfers to four grants per call. A zero length or count uses address zero. Snapshot input and validate bounds, access and delegation before delivery. Reject overlapping input and output. Resolve attachments in the sender and install fresh recipient handles with equal or narrower rights. For launch, the child is the recipient. The launcher never acquires a transferable copy. Transfer all attachments together or none. Numbers inside message bytes never transfer grants.
+Limit request and reply to 256 bytes each, excluding attachments. Each grant vector occupies 16 bytes per entry, at most 64 bytes in each direction. A zero length, count or capacity uses address zero. Reject overlapping output ranges and overlaps between input and output. Check ranges, snapshot inputs and reserve the caller’s requested handle capacity before delivery. Refuse unavailable capacity with 5 before the service can act.
 
-Return status in `x0` and bytes delivered in `x1`, zero bytes on failure. Preserve SP and `x2–x30`. The caller treats condition flags as unspecified. A reply must fit in full. On failure after dispatch, report that the operation may have taken effect. Never retry a write automatically. The kernel must finish or abandon access to the caller’s buffers before returning. A queued operation needs its own copy or grant. For bulk data use a bounded shared region and check `offset ≤ size` and `length ≤ size − offset` before access. J4 in 01 governs revocation and outstanding DMA.
+**In either direction**, the kernel resolves each source handle in the sender, validates authority and publishes all attachments together with fresh recipient-local handles. Preserve or narrow rights, scope, delegation and lifetime under [01 J2](01-jobs-and-memory.md#j2--delegation). For launch, install the request grants directly in the child. The launcher never acquires a transferable copy. The original caller receives any reply grants. [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies) defines how a service returns a new grant and how cancellation competes with publication.
+
+**Call result.** Return status in `x0`, reply byte count in `x1` and returned grant count in `x2`. Both counts are zero on transport failure. Write only the returned entries in sender order. Preserve SP and `x3–x30`. The caller treats condition flags as unspecified. A service refusal can be a successful exchange with an error in the payload and no grants.
+
+The kernel must finish or abandon access to all caller buffers before returning. On failure after delivery, report that the operation may have taken effect. Never retry a write automatically. A queued operation needs its own copy or grant. For bulk data use a bounded shared region and check `offset ≤ size` and `length ≤ size − offset` before access. J4 in 01 governs revocation and outstanding DMA.
 
 | Code | Meaning |
 | --- | --- |
@@ -167,5 +192,9 @@ Return status in `x0` and bytes delivered in `x1`, zero bytes on failure. Preser
 | 04-I · A2, A4–A5 | On the reference machine with 4 KiB pages, launch a user module with both stack fields set to 4,096. Repeat via a startup recipe. Try zero, unequal, unaligned and truncated fields separately. | Both valid launches give the initial thread one usable page. Malformed sizes fail before execution. |
 | 04-J · A2, A5 | Start two workers requesting 8 KiB each alongside a 4 KiB initial thread. Repeat with only 4 KiB remaining for the second worker. | The three stacks use 20 KiB of backing plus three unmapped guard pages. In the second run, creation fails without changing existing stacks or charges. |
 | 04-K · A3–A5 | Inspect the bootstrap stack before enabling translation. With protected mappings active, attempt to map the guard beneath a user stack, then write one byte below its usable range. | The physical bootstrap stack fits its budget without relying on a guard. The live guard stays unmapped. The write faults and adds no stack pages. |
+| 04-L · A5–A6 | Exchange 256 bytes and four grants each way. Repeat with space for four reply grants and only one returned. Send a handle number in a payload with both grant counts zero. | The first call returns (0, 256, 4). Each vector uses at most 64 bytes. Only one output entry changes on the second call. The last exchange transfers no authority. |
+| 04-M · A6 | Request five reply slots, alias the reply bytes and grant vector, then try four valid slots with only three handles available. | Reject the invalid layouts. The capacity shortage returns (5, 0, 0). No request reaches the service or changes either output. |
+| 04-N · A5–A6 | Deliver requests through two differently authorized grants to one target and a grant to another target on the same endpoint. Put the other ID and stronger rights in the payload. | The first two receives report the same ID with their respective rights. The third has a different ID. Request bytes cannot choose either result. |
+| 04-O · A6 | Send an empty request, receive a last-reference notice, then fail a receive. Inspect registers and the record each time. | Only the notice succeeds with a zero reply handle. It delivers the retiring ID and a zeroed record. Failure leaves the record untouched. |
 
 06 defines the C types and permitted declarations. 07 specifies service receive and reply operations, blocked threads, startup recipes and teardown. 08 defines persistent formats separately. 10 assigns service operations and defines how larger launches are prepared within bounded storage.

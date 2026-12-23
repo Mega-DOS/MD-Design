@@ -6,6 +6,8 @@ Design documentation for Mega-DOS.
 
 Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The execution ABI and boot policy can then be reviewed in parallel. They meet when the loader hands the selected image to the microkernel.
 
+The [first-run design review](docs/first-run-review.md) traces the work from the first disk read to self-hosting and identifies failure cases worth challenging across specifications.
+
 | Draft | Question it answers | Informs |
 | --- | --- | --- |
 | [01 · Jobs and memory](docs/specs/01-jobs-and-memory.md) | What must a build be able to allocate, share and revoke? | 04 Execution ABI |
@@ -29,6 +31,8 @@ The acceptance cases describe work to verify. Implementation results belong with
 - [C coding guides](research/restricted-c-guides.md) examines candidate restrictions for the core and ways to measure memory use in userland.
 - [TinyCC or a new native C compiler?](research/native-compiler.md) compares porting effort, host self-compilation, language probes and call cycles.
 - [Objective-C runtime](research/objc-runtime.md) compares fixed dispatch tables, manual ownership and ARC on AArch64, including two experiments with iterative destruction.
+- [Inspection without Foundation](scripts/probe-base/README.md) checks one shared header with a C23 client and an Objective-C service.
+- [Kernel state for open files](research/open-grants.md) compares two grant layouts and tests when the file service can release an open.
 - [Swift inspection experiment](scripts/probe-inspection/README.md) exercises the same inspection contract via C and an Objective-C proxy.
 - [Opaque collection indices](scripts/probe-indices/README.md) tests an Objective-C value index and a Swift collection over variable-length records.
 - [Copy-on-write experiment](scripts/probe-cow/README.md) measures payload copies across Swift and Objective-C for sparse and widespread edits.
@@ -65,4 +69,4 @@ Original artwork is offered under CC BY 4.0 to the extent rights exist. Credit M
 
 Run `python3 scripts/build-logos.py assets` to regenerate the SVGs. On macOS, run `swift scripts/render-svg.swift assets/mega-dos-avatar.svg assets/mega-dos-avatar.png 512 512` to regenerate the GitHub avatar.
 
-The generator, renderer, [storage model](scripts/model-storage.py), [identifier experiment](scripts/measure-identifiers.c), [checksum experiment](scripts/measure-checksums.c), [stack experiment](scripts/measure-stack.c), [TinyCC probe](scripts/probe-tinycc.py), [Readable probe](scripts/probe-readable.m), [Objective-C probe](scripts/probe-objc-runtime.m), [C dispatch example](scripts/probe-objc-dispatch.c), [ARC measurement](scripts/measure-arc.m), [release model](scripts/probe-release.c), [Swift inspection example](scripts/probe-inspection/README.md), [collection index example](scripts/probe-indices/README.md) and [copy-on-write example](scripts/probe-cow/README.md) are available under the [MIT License](scripts/LICENSE).
+The generator, renderer, [storage model](scripts/model-storage.py), [identifier experiment](scripts/measure-identifiers.c), [checksum experiment](scripts/measure-checksums.c), [stack experiment](scripts/measure-stack.c), [TinyCC probe](scripts/probe-tinycc.py), [Readable probe](scripts/probe-readable.m), [Objective-C probe](scripts/probe-objc-runtime.m), [C dispatch example](scripts/probe-objc-dispatch.c), [ARC measurement](scripts/measure-arc.m), [release model](scripts/probe-release.c), [C and Objective-C inspection example](scripts/probe-base/README.md), [Swift inspection example](scripts/probe-inspection/README.md), [collection index example](scripts/probe-indices/README.md) and [copy-on-write example](scripts/probe-cow/README.md) are available under the [MIT License](scripts/LICENSE).
