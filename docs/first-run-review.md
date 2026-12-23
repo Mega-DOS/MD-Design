@@ -22,19 +22,19 @@ The first read and prompt are useful places to stop and measure progress toward 
 Use `COPY SRC:HELLO.C WORK:HELLO.C` as an illustrative command. Keep a reader open on the destination’s old revision.
 
 1. Resolve the two roots in the job’s captured namespace. Identify the grants that authorize reading the source and replacing the destination. Deny the second right and check that the destination stays untouched.
-2. Launch the program with just its input, output and diagnostic grants. Show who owns publication of the output draft and how that ownership reaches the program. Trace one short read and write through the file service and driver.
+2. Trace the input, output and diagnostic grants. For a copy that publishes its own output, show how the file service issues the open and its nondelegable transaction directly to the program. Trace one short read and write through the file service and driver.
 3. Close the output explicitly. Verify that acknowledgment follows durable publication, the existing reader still sees the old revision and a fresh open sees the new one. Exit, collect the status, drain retirement notices and compare resource charges with the starting state.
 4. Repeat with cancellation before close, then with power loss after publication but before the acknowledgment. Identify which outcome the caller can actually know. Preserve the previously durable file or the complete replacement.
 
-## First challenge for reviewers
+## Regression case for publication ownership
 
-An editor opens a draft. It delegates access without publication rights to a helper in the same job. The editor exits while the helper or a delivered call still holds the target.
+An editor holds an open and its transaction. It delegates read access to the open to a helper in the same job. The editor exits while the helper or a delivered call still holds the open.
 
 - [01 J2](specs/01-jobs-and-memory.md#j2--delegation) allows a delegate to survive its sender’s exit.
-- [07 K5](specs/07-microkernel-and-hal.md#shared-target-lifetime) cannot send a last-reference notice while that target is still in use.
-- [08 D12](specs/08-disk-and-recovery.md#d12--atomic-saves-by-default) requires abandonment on loss of the publication owner unless publication has already been accepted.
+- [07 K5](specs/07-microkernel-and-hal.md#shared-target-lifetime) retires the transaction target independently of the open. Hold a delivered transaction call to delay that notice.
+- [08 D12](specs/08-disk-and-recovery.md#open-and-transaction-lifetimes) preserves authorized readers of published data. A create abandoned before its first publication releases the name and leaves the handle stale.
 
-**Missing decision.** How does the file service observe loss of the publication owner, and what can a surviving delegate still use? Compare a separate, nondelegable publication target with an explicit owner-loss notification. Neither should allow an ordinary delegate to commit, keep an orphaned lock indefinitely or invalidate an unrelated open. Race owner loss against acceptance of a commit, then interrupt the write before it becomes durable. Last-reference cleanup alone cannot settle this.
+Race owner loss against acceptance of a commit, then interrupt the write before it becomes durable. Verify that a delayed notice cannot authorize a late save. Reverse the exits and verify that losing the helper alone leaves the draft intact. See [How does the file service learn that a draft’s publication owner is gone?](https://github.com/Mega-DOS/MD-Design/issues/2).
 
 ## What needs significant definition
 

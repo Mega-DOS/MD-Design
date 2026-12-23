@@ -235,23 +235,32 @@ An ordinary writable open must give its owner a private edit. **Explicit close r
 
 An editor opens object 42 at revision 7 through one of two hard links. It changes the text, thumbnail stream and title property. The editor sees its draft. Permitted readers see the complete published revision. One save publishes all three changes as revision 8, preserving both names, the document ID, protection settings and untouched streams and properties.
 
-### Proposed handle lifetime
+### Open and transaction lifetimes
+
+An atomic writable open returns two grants together under [04 A6](04-execution-abi.md#shared-targets). The **open** supplies access to the selected stream and its shared cursor. The **transaction** controls publication of this open’s draft. Give its single nondelegable grant to the [publication owner](../../GLOSSARY.md#objects-and-types). The file service binds the two targets when it creates them. A caller cannot pair a transaction with a different open, even on the same file.
+
+Only the owner can request commit, explicit close with save, or abort through the transaction. A delegate can exercise its granted operations on the open. Write permission alone cannot publish. The file service must detect owner loss even when delegates keep the open alive.
 
 | Event | Effect on an ordinary writable open |
 | --- | --- |
 | Write, truncate or edit a property | Stage the change privately in bounded chunks under D8. A flush of draft bytes alone cannot publish them. |
-| Explicit commit | Publish all pending changes durably. Keep the lock and use the committed revision as the basis for subsequent edits. |
-| Explicit close by the owner | Commit pending changes and return the result before retiring the open. A clean close publishes nothing and leaves the revision unchanged. |
-| Explicit abort | Discard changes since the last successful commit and retire the open. |
-| Owner exit or crash, cancellation of its job or loss of its publication grant | Discard unpublished work and retire the open. Earlier successful commits stand. Resolve an in-flight publication as described below. |
+| Explicit commit | Publish pending changes durably. Keep the transaction and lock for further edits based on the committed revision. |
+| Explicit close by the owner | Commit pending changes and end the transaction on success. A clean close of an existing file leaves the revision unchanged. |
+| Explicit abort | Discard unpublished changes and end the transaction. |
+| Owner exit, crash, job cancellation, release or revocation of the transaction grant | Resolve any accepted publication once, abandon remaining changes and end the transaction. |
+| Release or revocation of a delegate’s grant | Drop that reference alone. Leave the owner’s transaction intact. |
 
-Use one owner for the writable open in the first design. Only its explicit close or commit can request publication. Releasing a borrowed reference, closing a service endpoint or dropping the last reference cannot stand in for that request. Apply this even to normal process exit with forgotten handles. The runtime must preserve the distinction between an application calling close and the runtime cleaning up on exit.
+**Owner loss.** Use the transaction target’s ordinary [retirement notice](07-microkernel-and-hal.md#shared-target-lifetime) for cleanup. A call using that target can delay its notice. A call using the open alone cannot. Normal exit with forgotten handles, ARC cleanup and the final drop of either target can never request a save.
 
 **Creation and truncation.** For a new file, reserve the parent and name against competing creates. Publish the directory entry and initial object together on the first successful commit or explicit close, even for an empty file. Cleanup before then releases the reservation without leaving a visible file. Opening an existing file for truncation stages an empty main stream. Readers retain the previous contents until publication.
 
 **Publication.** Bind the edit to the filesystem, tree history, object ID, live grant and revision actually read. Recheck them and the lock in the same serialized decision that accepts publication. Never refresh a stale expectation or reopen the target by path. If another writer has already saved, report a conflict. A failed staging write must prevent a later close from publishing a partial draft. Report the failure to the caller. Acknowledge a successful save only after the new checkpoint is durable under D8.
 
-**Death during commit.** Order cleanup against acceptance of an explicit publication request. If cleanup wins, discard the draft. If acceptance wins, finish or reconcile that one request, even if its caller dies. Keep conflicting writes fenced until the outcome is safe. A reset during publication can reveal either complete revision. A lost reply leaves the caller uncertain. Revision 8 alone cannot identify which writer won. Apply [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies) and [K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) and never replay the save blindly.
+**Death during commit.** Order acceptance of the explicit request against loss of the transaction grant under [07 K5](07-microkernel-and-hal.md#shared-target-lifetime). If loss comes first, discard the draft even if the service already received the request. If acceptance comes first, finish or reconcile that one request even if the caller dies. Freeze the accepted contents against later writes. Keep conflicting operations fenced until the outcome is safe. A reset during publication can reveal either complete revision. A lost reply leaves the caller uncertain. Revision 8 alone cannot identify which writer won. Apply [07 K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) and never replay a save blindly.
+
+**Surviving readers.** Once the transaction ends and outstanding operations are safe, release the writer’s lock. Keep the same cursor for holders with continuing read authority under D13. Pin the last published revision of this open’s object in its original tree, including any save just established as durable. Old handles cannot stage further changes. Never confer read access on a write-only delegate. Job cancellation or revocation still ends every affected grant under [01 J2–J4](01-jobs-and-memory.md#j2--delegation).
+
+If no revision was ever published, invalidate the open and release the name reservation. A later create using the same name cannot revive it. A failed truncation of an existing file leaves its previous published bytes intact.
 
 **Explicit opt-out.** Request live writes at open, for example for a growing log. Completed changes can become visible to permitted readers before close. Process death cannot undo already published work. Visibility alone promises no durability. Keep the grant checks, file lock and storage integrity rules. Reject an unsupported request for live writes. Never silently fall back to live writes after an atomic save fails.
 
@@ -277,7 +286,11 @@ Every independent open specifies two independent choices. **Access** says what t
 
 **Proposed defaults.** Readers allow reads and writes. Writers allow reads. Retain the initial one-writer limit even if two writers offer each other write sharing. Default readers pin the published revision at open. A reader can explicitly follow a growing stream. Neither choice exposes an atomic draft. Live writes under D12 still honor sharing restrictions.
 
-**Scope.** Key the lock by filesystem, tree history and object ID. Enforce it across hard links, stored streams, property edits and access methods. An independent clone or a retained snapshot has its own scope. Hold the lock until close, abort or cleanup safely resolves outstanding operations. A later writer must still validate its expected revision under D12.
+**When a writer leaves surviving readers.** Remember whether sharing was explicit. Once D12 has settled the transaction, replace the writer’s lock with the remaining read agreement in one step. Never admit another opener between dropping the old restrictions and applying the remaining ones. Use default reader sharing if the writer took the default. Preserve an explicit sharing mode even when its bits match the writer default. Keep enforcing it until the surviving read access ends. Apply the same two-way admission check through every hard link.
+
+For example, an editor opens X/7 with default sharing and delegates a read to a helper. The editor dies. After safe cleanup, another editor can save X/8 while the helper finishes X/7. If the first editor explicitly allowed only readers, a new writer must wait for the helper to close.
+
+**Scope.** Key the lock by filesystem, tree history and object ID. Enforce it across hard links, stored streams, property edits and access methods. An independent clone or a retained snapshot has its own scope. Retain the writer’s lock through safe cleanup, then enforce any remaining reader agreement. A later writer must still validate its expected revision under D12.
 
 Renaming an entry preserves the lock on the original object. Replacing a name can direct later lookups to another object. To inspect and then use the exact same contents, pass an authorized reference to the pinned revision or recheck identity and revision on reopen. A separate rule for denying rename or removal remains open.
 
@@ -356,3 +369,6 @@ The storage research covers [space costs and device limitations](../../research/
 | 08-AM · D8–D9 | Retry Create fresh after allocation but before receiving a reply. Repeat with another binding to the same storage in the same project. | The retry finds the first directory with its contents intact. The second binding gets independent empty storage. |
 | 08-AN · D8, D10, D13 | Browse a saved project, edit a writable clone and restore the original project. Keep a reader pinned to the pre-restore revision. | The saved root stays read-only. The clone keeps its edits. The restored project gets a fresh history and the reader retains its original view. |
 | 08-AO · D8 | Save snapshots of `Projects` and `Dependencies` on one partition. Change both. Restore `Projects` and reset after acknowledgement, before requesting the second restore. | The restored project and newer dependencies survive together. The filesystem initiates no further restore. The application can inspect the versions and decide how to proceed. |
+| 08-AP · D12–D13 | Open X/7 through one hard link. Keep an independent reader at 7 and delegate a read on the writable open. Race owner loss with commit acceptance in both orders. Repeat after a successful commit followed by an unsaved truncation. | Loss first preserves 7. A durable commit leaves the delegate at 8 and the independent reader at 7. Both names expose the same published revision. No draft bytes escape. The delegate retains its cursor and cannot publish. |
+| 08-AQ · D12–D13 | Delegate read access to a pending create. Revoke the transaction grant before the first publication, recreate the same name and try the old handle. In a separate run revoke just after the first durable commit. | In the first run the name becomes available, no file appears from cleanup and the old handle is stale. In the second run a surviving authorized reader can read the committed file. |
+| 08-AR · D12–D13 | Repeat the surviving reader example with default writer sharing and with explicit read-only sharing. Request a second writable open through a hard link before and after the helper closes. | After safe cleanup the default permits another editor while the helper finishes the pinned revision. Explicit denial blocks the new writer until the helper closes. |

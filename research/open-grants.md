@@ -34,6 +34,12 @@ The direct layout has no count. To detect the last reference it would need a sca
 
 At zero, the shared record becomes the retirement notice. The queue belongs to the endpoint, so the endpoint word can hold the next record’s index. Keep the ID and zero count intact. This layout adds two 32-bit indices per endpoint for the queue head and tail. A backlog of 128 notices holds 2 KiB of existing records. Bound and charge those records until receipt or endpoint teardown. No new allocation is needed. Releasing the final reference must never publish a draft. The [atomic save rules](../docs/specs/08-disk-and-recovery.md#d12--atomic-saves-by-default) still require an explicit authorized decision.
 
+## An atomic writer holds two grants
+
+The [publication owner](../docs/specs/08-disk-and-recovery.md#open-and-transaction-lifetimes) holds the open and the sole transaction grant. In this layout the transaction adds one 24-byte grant and one 16-byte target. That gives 80 bytes for the pair, or 104 bytes with one additional reader of the same open. These figures exclude the service’s draft and lock state.
+
+The host model keeps a helper and its read on open 91 alive while transaction 92 retires. A second run holds a delivered call on 92. Only that call delays the transaction notice. The model tests reference counts and notice order. It cannot establish the live authority check at acceptance, the surviving reader’s revision or the file service’s sharing decisions. See [07 K5](../docs/specs/07-microkernel-and-hal.md#shared-target-lifetime) and [08 D13](../docs/specs/08-disk-and-recovery.md#d13--access-sharing-and-visibility).
+
 ## Reproduce
 
 Run from the repository root. The freestanding build checks field reuse, record sizes and the unchanged 336-byte receive record. The host build checks both orders of final release and call completion, counter exhaustion, refusal to revive a retired target, an interrupted receive and ordered delivery with every slot awaiting retirement.

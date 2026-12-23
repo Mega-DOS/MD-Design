@@ -174,6 +174,10 @@ An **object** representing one use of a resource. For a file, independent opens 
 
 An **object** representing a set of changes whose publication or abandonment can be decided together. Its scope and publication rights depend on the service.
 
+**Publication owner**
+
+The sole holder of the nondelegable **grant** to the **transaction** for an atomic writable **open**. Sharing the open shares its cursor and leaves the choice to publish or abandon the draft with the owner.
+
 **Directory enumerator**
 
 An **object** that keeps a caller’s position while listing a directory view.

@@ -5,7 +5,7 @@
 
 typedef struct {
     uint32_t handle, endpoint, rights, flags, job, parent;
-    uint64_t open_id;
+    uint64_t target_id;
 } DirectGrant;
 
 typedef struct {
@@ -13,7 +13,7 @@ typedef struct {
 } Grant;
 
 typedef struct {
-    uint64_t open_id;
+    uint64_t target_id;
     union {
         uint32_t endpoint;
         uint32_t next;
@@ -83,8 +83,8 @@ static bool receive_notice(Service *s, bool interrupted, uint64_t *id)
 {
     if (!s->head || interrupted) return false;
     Target *target = &s->targets[s->head];
-    assert(!target->references && target->open_id);
-    *id = target->open_id;
+    assert(!target->references && target->target_id);
+    *id = target->target_id;
     s->head = target->next;
     if (!s->head) s->tail = 0;
     *target = (Target){};
@@ -104,7 +104,7 @@ static void check_lifetime(bool worker_last)
 {
     Service s = {.endpoint = 7};
     for (uint32_t i = 1; i <= slots; ++i)
-        s.targets[i] = (Target){.open_id = 90 + i, .endpoint = 7, .references = 1};
+        s.targets[i] = (Target){.target_id = 90 + i, .endpoint = 7, .references = 1};
 
     Target *t = &s.targets[1];
     assert(acquire(t));               // Delegated grant.
@@ -132,10 +132,42 @@ static void check_lifetime(bool worker_last)
     assert(!receive_notice(&s, false, &id) && !s.head && !s.tail);
 
     // Never forward the old instance's backlog to its replacement.
-    *t = (Target){.open_id = 94, .endpoint = 7, .references = 1};
+    *t = (Target){.target_id = 94, .endpoint = 7, .references = 1};
     assert(!finish_call(&s, &held) && t->references == 1);
     assert(drop(&s, 1));
     s = (Service){.endpoint = 8};
+    assert(!receive_notice(&s, false, &id));
+}
+
+// Model only the lifetime of the targets. Holding a call delays its own
+// retirement notice, even when the grant used for delivery is already gone.
+static void check_transaction(bool commit_in_flight)
+{
+    Service s = {.endpoint = 7};
+    s.targets[1] = (Target){.target_id = 91, .endpoint = 7, .references = 1};
+    s.targets[2] = (Target){.target_id = 92, .endpoint = 7, .references = 1};
+    uint64_t id = 0;
+    assert(acquire(&s.targets[1]));    // First helper leaves while the owner lives.
+    assert(!drop(&s, 1) && !s.head && s.targets[2].references == 1);
+    assert(acquire(&s.targets[1]));    // Helper's read grant.
+    assert(acquire(&s.targets[1]));    // Delivered read.
+    uint32_t read = 1;
+    if (commit_in_flight) assert(acquire(&s.targets[2]));
+    uint32_t commit = commit_in_flight ? 2 : 0;
+
+    // The owner exits. The helper and its read outlive both owner grants.
+    assert(!drop(&s, 1));
+    assert(drop(&s, 2) == !commit_in_flight);
+    if (commit_in_flight) {
+        assert(!receive_notice(&s, false, &id));
+        assert(finish_call(&s, &commit));
+        assert(!finish_call(&s, &commit));
+    }
+    assert(receive_notice(&s, false, &id) && id == 92);
+    assert(!acquire(&s.targets[2]));
+    assert(!finish_call(&s, &read) && s.targets[1].references == 1);
+    assert(drop(&s, 1));
+    assert(receive_notice(&s, false, &id) && id == 91);
     assert(!receive_notice(&s, false, &id));
 }
 
@@ -143,6 +175,8 @@ int main(void)
 {
     check_lifetime(false);
     check_lifetime(true);
+    check_transaction(false);
+    check_transaction(true);
     Target full = {.references = UINT32_MAX};
     assert(!acquire(&full) && full.references == UINT32_MAX);
     printf("grants  direct  shared (bytes for one open)\n");
