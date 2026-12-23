@@ -61,7 +61,7 @@ Apple Clang 21.0.0 emitted a call to `objc_msg_lookup`, an indirect tail branch 
 
 ## N3 · What must pass before publication
 
-Select the checks by the target’s role under [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build). Every build checks the target ABI, input formats and symbol resolution. Every build preserves the last working output on failure. The remaining call-graph and stack-proof requirements in N3 apply to **restricted builds**.
+Select the checks by the target’s role under [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build). Every build checks the target ABI, input formats and symbol resolution. A failed build before publication preserves the last working output. A lost publication reply leaves the outcome uncertain. The remaining call-graph and stack-proof requirements in N3 apply to **restricted builds**.
 
 For a restricted target, include imported code, runtime helpers and selected library members. An ordinary object lacking the required evidence cannot satisfy a restricted link. Rebuild it under the correct profile or fail. Record possible source calls before optimization can erase them. Include generated calls, every possible indirect target and assembly transfers back into C.
 
@@ -108,6 +108,10 @@ unsigned sum_bytes(const unsigned char *p, unsigned n, unsigned total)
 Apple Clang 21.0.0 targeting `aarch64-none-elf` with `-mcpu=cortex-a53 -ffreestanding -std=c23 -S` emitted `bl sum_bytes` at `-O0`. At `-Oz` it emitted a loop with no call. A restricted build must diagnose `sum_bytes → sum_bytes` in either case. A compiler can reject this local cycle immediately. Calls across objects need information that survives until the linker selects the definitions.
 
 **Proposed publication rule.** Write the candidate into a private draft under [08 D12](08-disk-and-recovery.md#d12--atomic-saves-by-default). Check the same inputs used to produce it. Request publication only after all required steps succeed. On a build error, exhaustion or cancellation before publication, abort the draft. Explicit close requests a save, so an error path must never close an unfinished draft as if it succeeded. If cancellation races a commit, reconcile the outcome under D12. A single atomic file save cannot publish a whole bootable system.
+
+**When a publication reply is lost**, the publication owner may automatically query the [save receipt](08-disk-and-recovery.md#save-receipts) for that attempt. Withhold build success until durable publication of the checked candidate is established. Report an unresolved result as unconfirmed. Never close again, restore the previous output or publish another candidate automatically. A new publication requires an explicit build decision and fresh checks.
+
+A receipt for `COPY.EXE` at X/8 proves that this build published X/8. Before running it or using it in another stage, obtain the authorized, pinned revision or verify the exact filesystem, history, object and revision while opening it under [08 D13](08-disk-and-recovery.md#d13--access-sharing-and-visibility). Stop the dependent step if that output is unavailable. A replacement at the same path cannot stand in for it.
 
 ### Required stack bounds
 
@@ -202,3 +206,4 @@ Apply the restricted profile to the call-graph and stack-proof fixtures unless a
 | 09-R · N1, N4–N5 | Run the interactive build and two offline generations with a declared swap reservation. Repeat both workloads with swap disabled. | Record the same measurements for both configurations, including any incomplete comparison. Verify each generation rebuilt its own paging dependencies. P1 requires successful completion only in the acceptance configuration. |
 | 09-S · N2–N3, N5 | When a required component uses IDL, remove generated bindings before each offline build. Regenerate a C inspection client and any required Objective-C proxy. Inspect their call graphs for a selected critical target. | The second generation uses the rebuilt interface compiler. The C client links alone without an Objective-C dependency. Each proof includes the generated calls. |
 | 09-T · N2 | Generate the same interface from reordered declarations in two builds. Add a private method in one implementation. Try conflicting version bits and an overflowing descriptor. | Both builds agree on descriptors and operation numbers. Neither dispatches the private method. Both invalid descriptors fail generation. |
+| 09-U · N3 | Lose the linker’s close reply. Have another build replace the output before lookup. Repeat with a retained receipt, an expired receipt and a different writer’s matching bytes. | Only this link’s receipt confirms its publication. Without proof, withhold success. Never launch the replacement, roll it back or publish a second time to resolve the first attempt. |

@@ -24,7 +24,7 @@ Use `COPY SRC:HELLO.C WORK:HELLO.C` as an illustrative command. Keep a reader op
 1. Resolve the two roots in the job’s captured namespace. Identify the grants that authorize reading the source and replacing the destination. Deny the second right and check that the destination stays untouched.
 2. Trace the input, output and diagnostic grants. For a copy that publishes its own output, show how the file service issues the open and its nondelegable transaction directly to the program. Trace one short read and write through the file service and driver.
 3. Close the output explicitly. Verify that acknowledgment follows durable publication, the existing reader still sees the old revision and a fresh open sees the new one. Exit, collect the status, drain retirement notices and compare resource charges with the starting state.
-4. Repeat with cancellation before close, then with power loss after publication but before the acknowledgment. Identify which outcome the caller can actually know. Preserve the previously durable file or the complete replacement.
+4. Record the save ID before close. Repeat with cancellation before delivery, a lost reply after publication and a reset between checkpoint copies. Compare the recovered revision and [receipt](specs/08-disk-and-recovery.md#save-receipts). Distinguish a surviving editor buffer from a live transaction. Verify that queries issue no second save.
 
 ## Regression case for publication ownership
 
@@ -55,7 +55,7 @@ Ask each reviewer for a concrete sequence, the first disputed transition, who ho
 1. **Exhaustion.** Can a caller pin the last ordinary frame by waiting for a reply whose destination must itself page in? Trace the resources needed to cancel that call without allocating.
 2. **Isolation.** Forge a target ID in the request, revoke a source during reply preparation, then restart the service with the same local ID. Check that neither a handle nor a retirement notice crosses into the replacement instance.
 3. **Progress.** Keep a shared endpoint busy with interactive calls and retirement notices. Stop one worker after delivery. Show which path still releases locks and lets the prompt cancel work.
-4. **Durability.** Interrupt a save after the new checkpoint becomes durable and before the editor sees its reply. Preserve the edit and prevent a blind retry. Repeat at the trial confirmation boundary with a newer publisher policy.
+4. **Durability.** Interrupt a save after publication and before its reply. Advance the same object, replace the path, then expire the receipt. Which request can the editor prove succeeded? Which executable can the linker safely pass on? Repeat the interruption at the trial confirmation boundary with a newer publisher policy.
 5. **Independence.** Remove the original tools, generated sources and host build inputs before the second rebuild. Identify the first missing dependency, including the tool that builds the next boot image.
 
 **Stopping point for this pass.** Once a reviewer can follow the first read and one DOS command, including their failure paths, build those experiments. Use the results to choose table layouts, queue sizes, scheduling constants and compiler strategy. Leave richer object projections, application packaging, Swift, HTTP transport tuning, graphics, audio and the developer VM outside that work unless the first run exposes a dependency.

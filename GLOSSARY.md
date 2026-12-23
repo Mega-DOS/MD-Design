@@ -218,6 +218,14 @@ The number of a published state of a **filesystem object** within one tree histo
 
 Publication of a complete new **object revision** that preserves the **object ID**. Readers see a complete old or new state.
 
+**Save ID**
+
+The identity of one attempt to publish an **atomic save** within a filesystem. A caller can use it to ask about the outcome with the appropriate authority.
+
+**Save receipt**
+
+Durable evidence that a particular **save ID** published a particular **object revision**. The filesystem retains this evidence for a bounded history of saves.
+
 **Access mode**
 
 The operations requested when creating an **open**. A delegated **grant** on that open may permit fewer operations.

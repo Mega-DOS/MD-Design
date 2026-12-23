@@ -369,15 +369,19 @@ Use the saved revision of `COPY.C`. Give the compiler input, a private output dr
 
 Close the failed instance’s endpoint and resolve outstanding calls under [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies). If [07 K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) permits a restart, give the replacement fresh grants and test it before reopening service. Recheck the client’s authority before connecting it to the new instance. An old handle must never silently address the replacement. If containment fails, follow the system stop rule in K7 immediately.
 
-Suppose the storage driver dies during a save. Report what is known at the point of interruption.
+Suppose the storage driver or file service dies during a save. The surviving editor must retain its own working copy while publication is uncertain. Track the save ID and the edit it covered separately from the live draft and open. Report only what the evidence establishes.
 
 | Evidence | What the editor or a command-line tool can report |
 | --- | --- |
 | Publication request cancelled before delivery | The service never received this request. Preserve the edit. |
-| Delivered, outcome unknown | “Save unconfirmed. Your edit is still open.” Reconcile the durable state under [08 D12](08-disk-and-recovery.md#d12--atomic-saves-by-default) before another write. |
-| Service confirmed durable publication | The save succeeded. A later driver failure cannot undo that acknowledgment. |
+| Delivered, outcome unknown | “Save unconfirmed. Your changes are still in the editor.” Keep the edit marked unsaved. An open or private draft may already be gone. |
+| Durable acknowledgment or matching [save receipt](08-disk-and-recovery.md#save-receipts) | Report which revision was saved. Preserve edits made since that request. The name may now lead elsewhere. |
 
-A successful test read demonstrates that the new path works. It cannot reconstruct a missing acknowledgment. Never repeat the write automatically. If an update instead failed during startup, report the failed attempt and the selected fallback on the next usable boot under [05 B5](05-boot-policy.md#b5--fallback).
+**Reconcile without replay.** The application may automatically query the original save ID with current authority. For `PENDING`, wait or check again. For `ABORTED`, report that the save did not occur. For `UNKNOWN`, keep the result unconfirmed. A service restart, a test read or matching file contents cannot establish the outcome. A successful close ends the transaction. A continuing commit may have left the transaction open, but all handles to a failed service instance are stale.
+
+After uncertainty, require an explicit application decision to publish again. For example, the editor can offer to compare the current revision or save the retained edit as a new file. Recheck the target and authority under D12. Never treat another close as a status check. An editor’s in-memory copy alone offers no recovery after a machine reset.
+
+If an update instead failed during startup, report the failed attempt and the selected fallback on the next usable boot under [05 B5](05-boot-policy.md#b5--fallback).
 
 ## A later test for a personal system
 
@@ -425,3 +429,4 @@ Later, try the same executable in a window. Which services have to change when t
 | 10-AH · E1 | Bypass the proxy. Guess a hidden seek with and without the seek right, copy a broader mask, try a hidden version, an unknown number, a private method and an absent interface. Repeat with malformed operation arguments in valid envelopes. | Each gives the same unsupported result, no grants, no operation details and no cursor movement. Visible seeking without permission gives denied. Only a valid, visible and authorized seek moves the shared cursor. |
 | 10-AI · E1 | Start a paged `INFO` through A. Resume through B, then through a third grant identical in view and rights to A. Retry with A before and after revocation and after service restart. | Only the original live grant can resume. No hidden names, fields, counts or extra pages escape. Each independent live grant can still start its own report. |
 | 10-AJ · E1, E4 | Remove optional seeking during delegation without reducing read rights. Launch the recipient, check both views locally and try to use the narrowed handle where `Readable & Seekable` is required. | Neither first query needs an exchange. The parent still sees seeking. The child cannot discover or invoke it and the required composition fails before use. |
+| 10-AK · E5 | Lose the reply to a save of edit A, continue typing B, restart the file service and replace the path. Query with fresh authority before and after receipt eviction in separate runs. | The editor can confirm A only with evidence for A. B stays unsaved in both runs. No claim that the draft survives, no automatic publication and no replacement of the new target. |
