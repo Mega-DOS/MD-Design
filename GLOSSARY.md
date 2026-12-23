@@ -140,6 +140,14 @@ The negotiated commitment for ordinary allocations across all processes in the *
 
 The **job**’s [resident minimum and committed maximum](docs/specs/01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). RAM and reserved swap back the full commitment, including unused capacity. Without swap, the entire approved maximum must fit in RAM.
 
+**Page pin**
+
+A requirement to keep a page resident in physical memory for a particular use. A pin alone does not preserve the virtual mapping through which a **process** accesses the page.
+
+**Reply page**
+
+The private writable page containing a caller’s inline reply bytes, incoming **grant** entries or both for a synchronous call.
+
 **Reserved swap**
 
 Space in the **VM subvolume** set aside exclusively for paging. It can back a **job**’s commitment once storage and the paging path are operational. It cannot satisfy the **launch minimum**.

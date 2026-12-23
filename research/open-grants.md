@@ -48,6 +48,12 @@ One worker holds a delivered call on 91. A second handles the retirement of 92. 
 
 Check that the caller completes once, the last reference drops once, the lock releases once and no uncommitted reply grant escapes. A fresh instance uses the same local target numbers. An old reply cannot consume the new call. Only the new instance’s notices arrive. The fixture assumes access has stopped and models the lock with a flag. It exercises no device or persistent storage.
 
+## How much does a stalled reply hold?
+
+The [A6 output layout](../docs/specs/04-execution-abi.md#calling-a-service) puts up to 256 bytes and four 16-byte entries in one private page. On the reference machine 32 outstanding calls with distinct reply pages can keep up to 128 KiB resident, including up to 10 KiB of result storage. Unrestricted placement could touch four pages per call if both ranges crossed different page boundaries. That would keep up to 512 KiB resident. These figures count the caller’s existing pages. Count staging and handle records separately.
+
+The [reply model](../scripts/probe-reply-mapping.c) checks every start offset for the 320-byte layout on a 4 KiB page. It tries overlapping aliases, two disjoint calls sharing a page, and loss of write access or replacement at the same address and frame before delivery, after delivery and after commitment. The fixture supplies translated ranges and the admission decision. It tests serialized outcomes. Actual page faults, concurrent mapping changes, device isolation and memory pressure need guest tests.
+
 ## Reproduce
 
 Run from the repository root. The freestanding build checks field reuse, record sizes and the unchanged 336-byte receive record. The host build checks both orders of final release and call completion, counter exhaustion, refusal to revive a retired target, an interrupted receive and ordered delivery with every slot awaiting retirement.
@@ -58,6 +64,9 @@ out=$(mktemp -d)
 clang --target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -std=c23 -Wall -Wextra -Werror -fsyntax-only scripts/measure-open-grants.c
 clang -std=c23 -O2 -Wall -Wextra -Werror scripts/measure-open-grants.c -o "$out/opens"
 "$out/opens"
+clang --target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -std=c23 -Wall -Wextra -Werror -fsyntax-only scripts/probe-reply-mapping.c
+clang -std=c23 -O2 -Wall -Wextra -Werror scripts/probe-reply-mapping.c -o "$out/replies"
+"$out/replies"
 ```
 
-Both checks passed with Apple Clang 21.0.0 on arm64 macOS. The host model serializes drops and queue operations and simulates teardown by replacing the entire instance. It does not implement concurrent access, a revocation tree, real service recovery or scheduling. Those require testing under [07 K5](../docs/specs/07-microkernel-and-hal.md#shared-target-lifetime).
+The layout and host checks passed with Apple Clang 21.0.0 on arm64 macOS. The host model serializes drops and queue operations and simulates teardown by replacing the entire instance. It does not implement concurrent access, a revocation tree, real service recovery or scheduling. Those require testing under [07 K5](../docs/specs/07-microkernel-and-hal.md#shared-target-lifetime).

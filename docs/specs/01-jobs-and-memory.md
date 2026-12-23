@@ -68,6 +68,8 @@ Before reusing memory, the implementation must retire stale mappings and cached 
 
 Charge each resource once. Include any additional nonpageable requirement beyond a job’s minimum in the resident test. A new pin, optional grant or system reserve must still leave both bounds satisfied. Idle purgeable storage counts as available only when it can actually be reclaimed in time. Move outstanding charges to a reserve before retiring a guarantee.
 
+**Reply pages.** Count each distinct [pinned reply page](07-microkernel-and-hal.md#keeping-the-reply-page-stable) against the calling job’s resident capacity while queued or awaiting a reply. Multiple calls using disjoint storage on one page hold separate pins. Count the frame once as pinned until the last pin ends. Unpinning alone does not free the caller’s allocation. Include the actual cost of each mapping reference, wait record, staging buffer and reserved handle slot separately. Bound outstanding calls per job and per endpoint, including delivered calls. Refuse admission before consuming the reserves for paging, cancellation or teardown.
+
 Let `F` be the remaining resident capacity and `A` the remaining commitment after those charges. Check and reserve both amounts in one decision. Use checked arithmetic.
 
 | Condition, in order | Result |
@@ -135,6 +137,7 @@ Record requested and approved capacities, use, residency, swap reserved, grant l
 | 01-J · J2–J4 | Delegate read access to an atomic open. Attempt to delegate the transaction. End the owner process, then the enclosing job. Repeat with the helper exiting first. | Transaction delegation fails. A permitted reader of an existing file survives owner exit under D12 and loses access at job end. Helper exit alone leaves the owner’s transaction intact. |
 | 01-K · J2 | Delegate a stream twice. Hide seeking at the first step while keeping the same rights. Try to restore it or substitute a different read version at the next step. | Both attempts fail. The original holder keeps its view. A further delegation preserving the narrower view succeeds within the original lifetime. |
 | 01-L · J4 | Request orderly exit of one idle worker. Then try to forcibly terminate one thread in a multithreaded process. Finally terminate the process with authority. | Cooperative exit leaves siblings running. No forced single-thread termination is available. Process termination stops all its threads and preserves independent sibling processes. |
+| 01-M · J3–J5 | Stall calls with disjoint outputs on one private page and then on distinct pages. Reach the resident limit with swap enabled. Cancel one call at a time. | Count each frame once and each call separately. Refuse an unaffordable pin before delivery. Releasing one of two pins leaves the page resident. Cancellation needs no new allocation. |
 
 ## Boundaries for later specifications
 

@@ -52,7 +52,7 @@ Race owner loss against acceptance of a commit, then interrupt the write before 
 
 Ask each reviewer for a concrete sequence, the first disputed transition, who holds authority and memory there, and the result a test should observe. Separate conflicting requirements from missing decisions and performance hypotheses.
 
-1. **Exhaustion.** Can a caller pin the last ordinary frame by waiting for a reply whose destination must itself page in? Trace the resources needed to cancel that call without allocating.
+1. **Exhaustion.** Start with a paged-out [reply page](specs/07-microkernel-and-hal.md#keeping-the-reply-page-stable). Trace the pin before dispatch. Stall the service, exhaust ordinary frames, then race unmapping with publication. Show that neither completion nor cancellation needs a page-in or another allocation.
 2. **Isolation.** Forge a target ID in the request, revoke a source during reply preparation, then restart the service with the same local ID. Check that neither a handle nor a retirement notice crosses into the replacement instance.
 3. **Progress.** Fill the call queue and deny fresh allocation. Lose a worker after cancelling a delivered call, then in another run after receiving a retirement notice. Race the late completion with process teardown. Account for the last reference, staged grants, locks and memory charges before reusing the same local ID in a fresh instance.
 4. **Durability.** Interrupt a save after publication and before its reply. Advance the same object, replace the path, then expire the receipt. Which request can the editor prove succeeded? Which executable can the linker safely pass on? Repeat the interruption at the trial confirmation boundary with a newer publisher policy.
