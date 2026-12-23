@@ -2,7 +2,7 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-[Research question #10](https://github.com/Mega-DOS/MD-Design/issues/10) · **Source review only.** On QEMU 10.0.0, modern virtio block over PCI has a route through the emulated SMMUv3 when platform DMA is enabled. The board’s virtio MMIO transports have no such route. Neither a device tree entry nor a negotiated feature proves confinement. No guest ran and no transport has been selected.
+[Which QEMU Arm virt storage paths can support an isolated first read?](https://github.com/Mega-DOS/MD-Design/issues/10) · **Source review only.** On QEMU 10.0.0, modern virtio block over PCI has a route through the emulated SMMUv3 when platform DMA is enabled. The board’s virtio MMIO transports have no such route. Neither a device tree entry nor a negotiated feature proves confinement. No guest ran and no transport has been selected.
 
 ## What the guest would discover
 
