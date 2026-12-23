@@ -2,7 +2,7 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-[Research for #22](https://github.com/Mega-DOS/MD-Design/issues/22). Standard COFF records cover the call, archive lookup and data references. PE base relocations cover a pointer that moves with the image. Mega-DOS still needs to specify how tools recognize its ABI and interpret restricted builds’ call evidence. [04 A1–A2](../docs/specs/04-execution-abi.md#a1--calls-between-c-and-assembly) and [09 N2–N3](../docs/specs/09-native-tools.md#n2--from-source-to-a-program-unit) set the scope.
+[Which standard ARM64 COFF and PE records cover a statically linked command?](https://github.com/Mega-DOS/MD-Design/issues/22) Standard COFF records cover the call, archive lookup and data references. PE base relocations cover a pointer that moves with the image. Mega-DOS still needs to specify how tools recognize its ABI and interpret restricted builds’ call evidence. [04 A1–A2](../docs/specs/04-execution-abi.md#a1--calls-between-c-and-assembly) and [09 N2–N3](../docs/specs/09-native-tools.md#n2--from-source-to-a-program-unit) set the scope.
 
 ## What the assembler emits
 
