@@ -135,7 +135,7 @@ For the examples, descriptor 1 requires Inspectable v1. Its first four optional 
 
 A service may implement operations in C23 or Objective-C23. The [interface contract](10-executive-and-dos.md#proposed-interface-contracts) uses the same handles, operations and bounded data in either case. Keep object pointers, selectors, class layouts, ownership conventions and exceptions within the process.
 
-**A call must support up to four grants in the request and up to four in the reply, independently.** The caller chooses how many reply grants it will accept, including zero. A successful exchange delivers the reply bytes and all returned grants together. A transport failure delivers neither. A handle number in message bytes carries no authority.
+**A call must support up to four grants in the request and up to four in the reply, independently.** The caller chooses how many reply grants it will accept, including zero. A successful exchange delivers the reply bytes and all returned grants together. A transport failure delivers neither. A handle number in message bytes carries no authority. Request delivery and reply publication are separate atomic events. Losing a reply cannot undo work already performed by the service.
 
 ### Shared targets
 
@@ -155,7 +155,7 @@ For an [atomic writable open](08-disk-and-recovery.md#d12--atomic-saves-by-defau
 
 In this proposal `x5` carries `flags & 0xffffff00` from the invoked grant. Two grants can have identical views. To bind [inspection pages](10-executive-and-dos.md#inspection-and-info) to the original grant, try a server-only opaque 64-bit identity in `x6`. Keep it stable for that grant and distinct within the endpoint instance while a stale continuation could refer to it. It confers no authority. Measure its storage separately before fixing the representation.
 
-A successful receive with no reply handle is a kernel retirement notice. It grants no authority, consumes no grant slot and takes no reply. Only the kernel can produce that result. An ordinary message containing the same bytes still arrives with a reply handle.
+A successful receive with no reply handle is a kernel retirement notice. It grants no authority, consumes no grant slot and takes no reply. Only the kernel can produce that result. An ordinary message containing the same bytes still arrives with a reply handle. Receipt transfers cleanup to the service instance under [07 K5](07-microkernel-and-hal.md#worker-loss-and-service-teardown).
 
 ### Calling a service
 
@@ -206,5 +206,6 @@ The kernel must finish or abandon access to all caller buffers before returning.
 | 04-O · A6 | Send an empty request, receive a last-reference notice, then fail a receive. Inspect registers and the record each time. | Only the notice succeeds with a zero reply handle. It delivers the retiring ID and a zeroed record. Failure leaves the record untouched. |
 | 04-P · A6 | Request an atomic writable open with one reply slot, then two. Try to use the open to commit and to delegate the transaction. | The first request yields neither grant and retains no lock or name reservation. The second delivers both together. Only the transaction authorizes commit and it cannot be delegated. |
 | 04-Q · A5–A6 | Launch with two equal-rights grants to target 91. Repeat by request and reply. Use descriptor 1 with masks 1 and 6. Copy the second entry into ordinary request bytes on the first call. | Each delivered entry carries its own view. In the proposed ABI the receives agree in `x3` and `x4`, report 0x00010100 and 0x00060100 in `x5` respectively and distinguish the grants in `x6`. Forged bytes change none of these results. |
+| 04-R · A6 | Terminate the service handling a call with attachments before delivery, after delivery and after reply commitment. | The receiver sees either the entire request with its grants or nothing. The caller gets status 7, 8 or the committed result respectively. Only the last case changes its reply buffers. |
 
 06 defines the C types and permitted declarations. 07 specifies service receive and reply operations, blocked threads, startup recipes and teardown. 08 defines persistent formats separately. 10 assigns service operations and defines how larger launches are prepared within bounded storage.

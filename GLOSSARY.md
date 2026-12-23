@@ -44,11 +44,15 @@ The system **job** in which the **Executive** services share one **memory guaran
 
 **Process**
 
-A program instance with a private address space inside a **job**. Its **threads** share that address space.
+A program instance with a private address space inside a **job**. Its **threads** share that address space. A process is the smallest unit the system can forcibly terminate.
 
 **Thread**
 
-An independently scheduled execution path in a **process**.
+An independently scheduled execution path in a **process**. A thread may cooperate with cancellation and exit normally.
+
+**Service worker**
+
+A **thread** that receives calls or retirement notices for a service. Unexpected loss of a worker ends the service **process**.
 
 **Priority ceiling**
 

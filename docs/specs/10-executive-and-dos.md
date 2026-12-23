@@ -303,7 +303,7 @@ For the [09 build](09-native-tools.md#n1--a-build-on-the-workstation), put the b
 ```
 
 - **Inspect.** Where authorized, show the job’s state and what it is waiting for. Report its resident minimum, preferred and approved maxima, actual allocation and current residency. A description of a grant must omit usable handles, private data and raw addresses.
-- **Cancel.** Require independent authority to cancel this job. The displayed number only selects an entry. A stale selection must never cancel a replacement job. A read-only inspector can run the first command and must be refused the second.
+- **Cancel.** Require independent authority to cancel this job. The displayed number only selects an entry. A stale selection must never cancel a replacement job. A read-only inspector can run the first command and must be refused the second. Job cancellation can terminate its member processes. A call into another job gives the caller no authority to terminate a service worker.
 - **Finish.** Distinguish accepting cancellation from completing it. Revoke the build’s derived grants, including those held by longer-lived services. Account for any pages still reachable by a device. Preserve the editor and unrelated jobs under [01 J2–J4](01-jobs-and-memory.md#j2--delegation).
 
 On a consumer system these operations must work with the machine monitor entirely absent. A developer installation gives the shell no automatic monitor access.
@@ -367,7 +367,11 @@ Use the saved revision of `COPY.C`. Give the compiler input, a private output dr
 
 ## E5 · When a service fails
 
-Close the failed instance’s endpoint and resolve outstanding calls under [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies). If [07 K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) permits a restart, give the replacement fresh grants and test it before reopening service. Recheck the client’s authority before connecting it to the new instance. An old handle must never silently address the replacement. If containment fails, follow the system stop rule in K7 immediately.
+**Recover the service as a process.** Unexpected loss of a worker ends the entire service instance, even with other threads ready to receive. No sibling inherits the failed worker’s partially processed message or retirement. Preserve unrelated processes in the Executive job and surviving clients whenever containment permits.
+
+Close all endpoints of the failed process and resolve outstanding calls under [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies). If [07 K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) permits a restart, give the replacement fresh grants and test it before reopening service. Recheck the client’s authority before connecting it to the new instance. An old handle must never silently address the replacement. If containment fails, follow the system stop rule in K7 immediately.
+
+The supervisor must establish that the old instance can no longer act. Before admitting conflicting work, reconcile external effects through the responsible services and their recovery records. Never depend on the failed process running cleanup code. A replacement starts with fresh state. Clients must reacquire any needed handles under current authority. For example, a lost file worker can invalidate every open served by its process while the editor keeps running.
 
 Suppose the storage driver or file service dies during a save. The surviving editor must retain its own working copy while publication is uncertain. Track the save ID and the edit it covered separately from the live draft and open. Report only what the evidence establishes.
 
@@ -430,3 +434,4 @@ Later, try the same executable in a window. Which services have to change when t
 | 10-AI · E1 | Start a paged `INFO` through A. Resume through B, then through a third grant identical in view and rights to A. Retry with A before and after revocation and after service restart. | Only the original live grant can resume. No hidden names, fields, counts or extra pages escape. Each independent live grant can still start its own report. |
 | 10-AJ · E1, E4 | Remove optional seeking during delegation without reducing read rights. Launch the recipient, check both views locally and try to use the narrowed handle where `Readable & Seekable` is required. | Neither first query needs an exchange. The parent still sees seeking. The child cannot discover or invoke it and the required composition fails before use. |
 | 10-AK · E5 | Lose the reply to a save of edit A, continue typing B, restart the file service and replace the path. Query with fresh authority before and after receipt eviction in separate runs. | The editor can confirm A only with evidence for A. B stays unsaved in both runs. No claim that the draft survives, no automatic publication and no replacement of the new target. |
+| 10-AL · E3, E5 | Let an idle worker exit normally. In a second run fault one of two workers midway through cleanup while the other waits on the endpoint. Restart with the same local target ID. | Orderly exit keeps the service available. Unexpected loss stops both workers in the second run. The editor and unrelated services survive a contained failure. Old handles fail and no old notice reaches the replacement. |

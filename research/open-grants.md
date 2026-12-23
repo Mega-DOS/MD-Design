@@ -42,6 +42,12 @@ The [publication owner](../docs/specs/08-disk-and-recovery.md#open-and-transacti
 
 The host model keeps a helper and its read on open 91 alive while transaction 92 retires. A second run holds a delivered call on 92. Only that call delays the transaction notice. The model tests reference counts and notice order. It cannot establish the live authority check at acceptance, the surviving reader’s revision or the file service’s sharing decisions. See [07 K5](../docs/specs/07-microkernel-and-hal.md#shared-target-lifetime) and [08 D13](../docs/specs/08-disk-and-recovery.md#d13--access-sharing-and-visibility).
 
+## What if a worker disappears?
+
+One worker holds a delivered call on 91. A second handles the retirement of 92. Fill both ordinary queue slots. The [host model](../scripts/measure-open-grants.c) crosses four points in the call (outstanding, cancelled, final stale reply made, reply committed) with three in retirement (queued, received, lock released). Stop the service process in each of the twelve combinations under [07 K5](../docs/specs/07-microkernel-and-hal.md#worker-loss-and-service-teardown).
+
+Check that the caller completes once, the last reference drops once, the lock releases once and no uncommitted reply grant escapes. A fresh instance uses the same local target numbers. An old reply cannot consume the new call. Only the new instance’s notices arrive. The fixture assumes access has stopped and models the lock with a flag. It exercises no device or persistent storage.
+
 ## Reproduce
 
 Run from the repository root. The freestanding build checks field reuse, record sizes and the unchanged 336-byte receive record. The host build checks both orders of final release and call completion, counter exhaustion, refusal to revive a retired target, an interrupted receive and ordered delivery with every slot awaiting retirement.

@@ -42,6 +42,10 @@ Charge backing pages once to the allocating job. Include the actual cost of addi
 
 ### J4 · Completion and cancellation
 
+**The process is the unit of forced termination.** A thread may exit voluntarily or cooperate with a cancellation request. No caller, supervisor or kernel recovery path may forcibly terminate one thread and leave its process running. A job may still be cancelled as a unit. The scheduler may preempt or block individual threads.
+
+Cancelling a wait or an IPC request does not kill the thread handling it. An unexpected service worker failure ends its process under [07 K5](07-microkernel-and-hal.md#worker-loss-and-service-teardown). Other processes in the same job retain independent grants unless the job itself ends.
+
 Completion and cancellation have the same effect on derived authority. Once either takes effect, no new operation may use an expired grant. Existing handles and mappings derived from it must lose access, even in surviving services. An operation racing cancellation must have a defined outcome. Already delivered data cannot be recalled.
 
 Before reusing memory, the implementation must retire stale mappings and cached translations and finish or stop outstanding device access. Pages still reachable by a device remain charged or reserved, even after the owning job exits. Only then may the system return their capacity to the free pool. See the device handoff requirements in [02](02-reference-machine.md).
@@ -130,6 +134,7 @@ Record requested and approved capacities, use, residency, swap reserved, grant l
 | 01-I · J4–J7 | Deny an optional increase, then exhaust the commitment and require one more page with no backing available. Keep a separate editor running. | The refusal leaves the app running. The required allocation failure stops the requesting process without allocating. The editor retains its unsaved work and the failure is reported. |
 | 01-J · J2–J4 | Delegate read access to an atomic open. Attempt to delegate the transaction. End the owner process, then the enclosing job. Repeat with the helper exiting first. | Transaction delegation fails. A permitted reader of an existing file survives owner exit under D12 and loses access at job end. Helper exit alone leaves the owner’s transaction intact. |
 | 01-K · J2 | Delegate a stream twice. Hide seeking at the first step while keeping the same rights. Try to restore it or substitute a different read version at the next step. | Both attempts fail. The original holder keeps its view. A further delegation preserving the narrower view succeeds within the original lifetime. |
+| 01-L · J4 | Request orderly exit of one idle worker. Then try to forcibly terminate one thread in a multithreaded process. Finally terminate the process with authority. | Cooperative exit leaves siblings running. No forced single-thread termination is available. Process termination stops all its threads and preserves independent sibling processes. |
 
 ## Boundaries for later specifications
 
