@@ -10,7 +10,9 @@ A developer saves a source file after preparing an OS update. The new system fai
 
 ## D1 · What moves together
 
-Give system software, machine-wide state and user data separate partitions. Snapshot and checkpoint each independently as needed. The boot record selects the system snapshot and compatible state checkpoint together.
+Give system software, machine-wide state and user data separate partitions. Checkpoint each partition independently. [Snapshots](#snapshot-boundary) capture individual subvolumes. The boot record selects the system snapshot and compatible state checkpoint together under [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial).
+
+When swap is enabled, use a [dedicated VM subvolume](#vm-subvolume) within an existing native partition. The installation needs no additional partition. The choice of host partition remains open.
 
 | Storage area | Contents | What happens during an OS update |
 | --- | --- | --- |
@@ -24,9 +26,17 @@ The loader must be able to read the boot record without opening the configuratio
 
 ## D2 · What the bootstrap must understand
 
-Make the plain file cheap. A source file needs only its text. The filesystem can carry `.OBJ` and `.LIB` as opaque bytes. A command can travel as one PE32+ stream. Both offline builds must work within 16 MiB without swap. Neither build may depend on named streams, extended properties, a type registry or a package service. See [04 A2](04-execution-abi.md#a2--object-files-static-libraries-and-program-units).
+Make the plain file cheap. A source file needs only its text. The filesystem can carry `.OBJ` and `.LIB` as opaque bytes. A command can travel as one PE32+ stream. Both offline builds must meet the [P1 memory budget](02-reference-machine.md#p1--two-workloads-to-demonstrate). Neither build may depend on named streams, extended properties, a type registry or a package service. See [04 A2](04-execution-abi.md#a2--object-files-static-libraries-and-program-units).
 
 The richer filesystem can represent a program unit as a manifest and typed streams. [ADR 0001](../adr/0001-program-units-and-applications.md) defines the interchange boundary. PE32+ carries one program unit. ZIP carries an application that can contain several units and shared resources. A PE32+ stream can stay intact when the system inspects it through D4. The loader still validates the image directly under 04 and 05.
+
+### VM subvolume
+
+Before counting [reserved swap](01-jobs-and-memory.md#enabling-reserved-swap) as backing, the filesystem must reserve exclusive extents in the VM subvolume. The pager receives a grant limited to those extents. Keep the mapping stable while the grant is active. Page I/O must be able to complete without allocating filesystem blocks or committing a filesystem transaction. The pager can manage slots within the reservation independently.
+
+Exclude the VM subvolume from ordinary file access, snapshots, cloning and rollback. Other subvolumes on the same partition can still take and restore snapshots. Keep the reservation in the partition’s protected allocation metadata under D8 and D14. Restoring a sibling tree cannot release or reassign live paging blocks.
+
+Treat every slot as empty at boot and prevent exposure of stale contents on reuse. Before returning space to the allocator, cover outstanding commitments, retire the grant and finish or stop all outstanding I/O under [07 K3](07-microkernel-and-hal.md#k3--memory-and-authority).
 
 ## D3 · What must survive interruption
 
@@ -38,9 +48,11 @@ The physical design still needs to specify record placement and validation, stor
 
 ## D4 · Projecting properties from typed streams
 
+The [Executive object model](10-executive-and-dos.md#what-is-an-object) applies to stored and live objects alike. The filesystem adds persistence. It records the directory entries, properties, streams and identities that survive a restart. A projected ZIP member can be an object in its own right without a separate record on disk. The layout in D7 and the revision rules in D10 apply to stored objects.
+
 Store a photograph as one plain file. Its main stream contains the original JPEG bytes and carries the UTI `public.jpeg`. A byte reader gets exactly what the camera wrote. An application inspecting the same object can ask for the image dimensions. A search for images at least 3,000 pixels wide can find both JPEG and TIFF photographs without knowing either format.
 
-**Access method.** The type registry associates a stream’s UTI with an access method. It exposes the properties it can extract through the same typed property interface used by applications, DOS and search. A client can enumerate available properties or ask for a particular value. Give equivalent facts the same identifier, type and units across formats. Preserve format-specific properties where the meanings differ.
+**Access method.** The type registry associates a stream’s UTI with an access method. It exposes the properties it can extract through the same typed property interface used by applications, command-line tools and search. A client can enumerate available properties or ask for a particular value. Give equivalent facts the same identifier, type and units across formats. Preserve format-specific properties where the meanings differ.
 
 | A caller asks for | Source of the answer |
 | --- | --- |
@@ -59,7 +71,7 @@ The [JPEG and TIFF identifiers](https://developer.apple.com/library/archive/docu
 
 An access method can answer three questions about a typed stream. What properties describe it? What other streams can I open? What children can I browse? A child can have its own typed main stream, so the same operations apply again.
 
-Consider a single file named `TOOLS.ZIP`. Opening its main stream yields the original archive bytes. Opening its directory view lets DOS list members and open one by name. The ZIP remains a plain file on disk. A directory view does not require a second copy of its contents.
+Consider a single file named `TOOLS.ZIP`. Opening its main stream yields the original archive bytes. Opening its directory view lets a directory tool list members and open one by name. The ZIP remains a plain file on disk. A directory view does not require a second copy of its contents.
 
 The following example shows views of the same stored file. The labels describe operations and results, leaving DOS path syntax open.
 
@@ -84,7 +96,7 @@ The ZIP reader supplies the selected member. The PE reader can expose an image�
 
 The Executive groups system services in one job. Each service module runs in its own EL0 process with private mappings and explicit grants under [07 K1–K3](07-microkernel-and-hal.md#k1--what-stays-in-the-kernel). Membership alone conveys no access to a sibling’s memory, service endpoints, devices or scheduling privileges. Specification 10 owns the full service roster and startup policy.
 
-**Proposed storage services.** Keep ordinary file I/O, type registration, indexing and each access method in separate processes. Start optional methods on demand. DOS asks the file service to enumerate children, open a stream or request an edit through the same interface for stored and projected content. The service uses the type registry to locate an access method only when needed. A user can copy an archive even when the ZIP method is absent. A failed JPEG process can make the thumbnail unavailable while DOS continues browsing the archive.
+**Proposed storage services.** Keep ordinary file I/O, type registration, indexing and each access method in separate processes. Start optional methods on demand. A file tool asks the file service to enumerate children, open a stream or request an edit through the same interface for stored and projected content. The service uses the type registry to locate an access method only when needed. A user can copy an archive even when the ZIP method is absent. A failed JPEG process can make the thumbnail unavailable while the tool continues browsing the archive.
 
 For the example in D5, give the PE reader read access to the selected member and the JPEG reader access to the selected resource. Derive access only where the source grant permits it. Preserve the source’s access limits and lifetime across every view, including cached results. Ending a caller’s job retires its delegated access even though the Executive outlives it. [01 J2–J4](01-jobs-and-memory.md#j2--delegation) governs independent grants and shared buffers.
 
@@ -110,7 +122,27 @@ Keep ordinary file operations independent of the optional records. Measure the c
 
 ## D8 · Proposed copy-on-write layout
 
-Each native partition manages its own blocks. A subvolume names a directory tree with its own root and history inside that partition. Start with one writable work area per partition where writes are permitted. An updater can build a candidate privately and publish a read-only `SYSTEM:` snapshot. Keep the mounted release immutable. Additional subvolumes can separate source history from disposable build output. Test explicit snapshot boundaries before allowing nested subvolumes.
+Each native partition manages its own blocks. Each subvolume has its own root. Ordinary subvolumes can retain independent histories. Start with one ordinary writable work area per writable partition and a separate VM subvolume where paging is configured. An updater can build a candidate privately and publish a read-only `SYSTEM:` snapshot. Keep the mounted release immutable.
+
+### Snapshot boundary
+
+**A filesystem snapshot must capture exactly one eligible subvolume.** Retain its root and all published objects reachable within that tree at the instant of capture. No object, stream or directory can opt in or out separately. An ordinary directory participates even if it is named `Build`. A single-file clone under D10 remains available independently.
+
+Stop at a subvolume boundary, including one presented inside a directory by the Executive. Preserve any entry the parent tree owns. Never follow a binding into another tree to capture its contents. Restoring the parent alone must leave the other tree untouched. Restoring a name grants no access to its target. A partition checkpoint records multiple roots for recovery. Restoring one snapshot must preserve the other live roots and their allocation claims.
+
+**Recovery.** With the appropriate grants, browse a snapshot read-only, clone it to a separate writable tree or restore its subvolume. To restore, validate the saved root and current authority, then publish a [fresh history](#d10--object-identity-across-names-and-histories) for that subvolume in one new checkpoint. Preserve the snapshot and current ID allocation bounds. Existing opens and captured bindings retain their original targets subject to revocation.
+
+**Applications coordinate their own snapshots.** An application that needs several snapshots must decide which versions belong together and handle interruption between operations. Each capture and restore stands on its own, even when the same partition checkpoint records both roots. For example, restoring `Projects` leaves `Dependencies` at its current version. The build tool decides whether those dependencies are usable.
+
+### Restoring a project with disposable output
+
+Suppose the project owns an empty `Build` directory. The [Executive namespace](10-executive-and-dos.md#job-namespaces) presents a directory from a separate output subvolume there. Browsing the project snapshot alone must show the empty directory without opening or creating any output.
+
+When the project designates that output as disposable through [Create fresh](#restoring-namespace-bindings), the restored project must start with **fresh, empty output**. With current permission, allocate a directory in the existing output subvolume for this binding and the restored project’s [new tree identity](#d10--object-identity-across-names-and-histories). Reopening that same restored project must reuse its directory. Restoring the same snapshot again creates a distinct tree and gets independent output. If the binding cannot be established, report output unavailable. Never write into the project directory as a fallback.
+
+Give each build a captured output binding under [10 E4](10-executive-and-dos.md#job-namespaces). Subject to revocation, an earlier build keeps its original directory and open handles. Its late writes cannot populate the restored project’s output. Restoration never empties or deletes an existing target. Reclaim obsolete output separately.
+
+### Publishing changes
 
 **One save.** A snapshot still names yesterday’s version of `HELLO.C`. Write changed data to free blocks and copy only the affected metadata paths. An inline edit can fit entirely in a replacement leaf and its ancestors. Keep the previous root reachable. A snapshot retains its root and shares unchanged blocks. A writable branch for configuration migration begins at a retained root.
 
@@ -135,6 +167,22 @@ Ask two independent questions. Where do the bytes come from? What can we do with
 Use the UTI as the ordinary attachment for access methods. Experiment with an optional tag and bounded, versioned data for a stream that needs special handling to supply its bytes. Resolve the tag through approved Executive services. A tag conveys no authority to load code, follow a path or fetch remote data. Keep inspection of the reference separate from recall. If a required provider is absent, report the stream unavailable. Never present the reference itself as file contents.
 
 Before supporting tiering, establish how a snapshot retains the exact referenced version after the live object changes. The bootstrap and independent repair paths must work without optional providers. Neither tiering nor software RAID is required for self-hosting.
+
+### Restoring namespace bindings
+
+Each namespace binding persisted in a directory entry must specify one restore policy. Store its description in the parent tree so the snapshot retains the choice. A purely job-local binding needs no disk record. The target subvolume still enforces its own storage and retention policies.
+
+| Policy | Effect when restoring the parent | Example |
+| --- | --- | --- |
+| **Reconnect** | Resolve the same target by stable identity under current grants. Leave its contents and history alone. | Reopen the project’s `Originals` collection, including photographs added since the project snapshot. |
+| **Create fresh** | Allocate independent, empty storage for this binding in the new tree history. Reuse it on reopen or retry. Never clear an existing target. | Give [`Build`](#restoring-a-project-with-disposable-output) a new output directory. |
+| **Detach** | Preserve the description and leave the name unbound, even if the target is available and authorized. Require explicit, authorized reconnection. | Keep a reference to a removable archive without opening it. |
+
+The saved description conveys no authority. The [Object Manager](10-executive-and-dos.md#proposed-object-manager) must check current authority and target policy before establishing a binding. Keep a failed binding unresolved and report it unavailable. Distinguish that failure from deliberate detachment. Never substitute a same-named directory or use the underlying directory as a writable fallback. Browsing a snapshot and inspecting a description must neither open the target nor allocate output.
+
+### Proposed directory reparse point
+
+Try a distinct tag on the project’s directory entry with bounded, versioned data identifying the policy and the target or storage location it needs. A stored reference cannot cause privileged code to follow an arbitrary path. An unknown policy or unsupported version leaves the binding unresolved. Ordinary entries need no extra fields.
 
 ## D10 · Object identity across names and histories
 
@@ -195,7 +243,7 @@ An editor opens object 42 at revision 7 through one of two hard links. It change
 | Explicit commit | Publish all pending changes durably. Keep the lock and use the committed revision as the basis for subsequent edits. |
 | Explicit close by the owner | Commit pending changes and return the result before retiring the open. A clean close publishes nothing and leaves the revision unchanged. |
 | Explicit abort | Discard changes since the last successful commit and retire the open. |
-| Process exit, crash, job cancellation or grant revocation | Discard unpublished work and retire the open. Earlier successful commits stand. Resolve an in-flight publication as described below. |
+| Owner exit or crash, cancellation of its job or loss of its publication grant | Discard unpublished work and retire the open. Earlier successful commits stand. Resolve an in-flight publication as described below. |
 
 Use one owner for the writable open in the first design. Only its explicit close or commit can request publication. Releasing a borrowed reference, closing a service endpoint or dropping the last reference cannot stand in for that request. Apply this even to normal process exit with forgotten handles. The runtime must preserve the distinction between an application calling close and the runtime cleaning up on exit.
 
@@ -213,7 +261,7 @@ This contract covers one stored object. An access method can group projected edi
 
 A viewer opens revision 7. An editor publishes 8. The viewer can finish reading 7 while someone else opens 8. If the viewer must keep the live object at 7 for a second consumer, it can deny writes for as long as it holds the file open.
 
-Every open specifies two independent choices. **Access** says what this handle requests. **Sharing** says what access it permits other opens to request. Read, write and read/write access require matching live grants. Sharing can allow either, both or neither. It grants no authority.
+Every independent open specifies two independent choices. **Access** says what the opener requests. **Sharing** says what access it permits other opens to request. Read, write and read/write access require matching live grants. Sharing can allow either, both or neither. It grants no authority.
 
 | Example | Requested access | Share with others | Effect |
 | --- | --- | --- | --- |
@@ -222,6 +270,8 @@ Every open specifies two independent choices. **Access** says what this handle r
 | Private inspection | Read | None | Exclude all other opens without gaining write access. |
 | Ordinary editor | Read and write | Read only | Let readers see published revisions while editing privately. |
 | Exclusive update | Write | None | Require sole access to the object. |
+
+**Sharing an open.** Each independent open is an [Executive object](10-executive-and-dos.md#opens-and-delegation). A delegated handle identifies the same open. It shares the cursor and the existing sharing agreement and can have narrower rights. Only an independent open creates another cursor and takes another lock. Dropping or revoking a delegate’s grant alone cannot publish, abort or retire the owner’s edit.
 
 **Admission.** Acquire the lock atomically with opening. For each existing open, the new access must fit within its sharing permissions and the existing access must fit within the new sharing permissions. Otherwise return a sharing error and leave existing opens intact. A reader denying writes cannot displace a writer already present. [Windows file sharing](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) provides a precedent for this two-way check.
 
@@ -244,7 +294,7 @@ The native filesystem must use **CRC-32C (Castagnoli)** for all metadata and, by
 | Contents | Protection |
 | --- | --- |
 | Checkpoints, superblocks, root locators, boot and recovery records, installation policy and ID allocation bounds managed by Mega-DOS | Two separately located, checksummed copies of each required generation. Keep recovery discoverable independently of `CONFIG:`. |
-| Authoritative directory, object, extent, protection, allocation, snapshot and checksum trees | Duplicate and checksum the blocks needed to locate, interpret, protect and recover stored objects. Include stored attributes and type definitions. |
+| Authoritative directory, object, extent, protection, allocation, snapshot and checksum trees | Duplicate and checksum the blocks needed to locate, interpret, protect and recover stored objects. Include snapshot root references, stored attributes and type definitions. |
 | Rebuildable indexes and caches | Checksum stored metadata. Discard and regenerate a damaged derived copy from verified sources. |
 | Inline file bytes | Cover the entire containing metadata block, including inline bytes and padding. |
 | External user data | Cover every main and named stream by default. Keep checksums in protected metadata and publish them with the corresponding data under D8 and D12. |
@@ -296,3 +346,13 @@ The storage research covers [space costs and device limitations](../../research/
 | 08-AC · D7, D12, D14 | On a fresh volume with default settings, corrupt inline data, an external main stream and a named stream independently. Repeat across a save and snapshot. | Detect corruption before returning affected bytes. Each revision uses its own checksums. Never claim repair without a valid source. |
 | 08-AD · D12, D14 | Use live writes, explicitly opt out of user data checksums, write new blocks, then restore coverage. Separately remove a required checksum. | Live writes alone retain coverage. Only explicitly exempt external blocks may lack checksums. Metadata, inline bytes and earlier protected revisions stay protected. Report pending coverage during restoration and reject a missing required checksum. |
 | 08-AE · D14 | Run the nine-byte check above with acceleration enabled and forced off. Verify metadata and user data blocks, then substitute an IEEE CRC-32 that differs from the expected CRC-32C. Try an unsupported required algorithm in the loader and recovery environment. | Both paths yield `0xe3069283` for the check, accept the valid blocks and reject the substituted checksums. Unsupported formats cause a clear error before use. No reader silently skips verification. |
+| 08-AF · D12–D13 | Create a private draft. Delegate a handle with limited rights, release it, then revoke another delegate. Separately let the owner crash. | Neither delegate can publish. Losing their grants leaves the owner’s cursor, draft and lock intact. Owner cleanup discards the unpublished draft under D12. |
+| 08-AG · D1–D2, D8, D14 | Reserve paging extents, fill the remaining ordinary space, then page out and back in. Try to snapshot and clone the VM subvolume. Separately restore a sibling snapshot taken before the reservation while paging is active, then reboot. | Paging succeeds without a filesystem allocation. The VM snapshot and clone fail. The sibling restore cannot free or reuse live paging blocks. After reboot no previous page is readable as current data. |
+| 08-AH · D1, D8, D10 | Snapshot a project with a populated ordinary directory and an empty directory bound to a separate output subvolume. Attempt to exclude one ordinary file. Change both trees and restore only the project. | No per-file exclusion takes effect. The ordinary directory returns to its saved contents. The snapshot retains the empty directory. The independent output tree keeps its later changes and the restore grants no access to it. |
+| 08-AI · D8, D10, D13 | Hold an output open in an earlier build. Restore and launch a new build, then finish the old save. Repeat without permission to bind new output. | The restored project starts with empty output. The old save reaches only the old directory. With permission denied the build reports unavailable output and leaves the project tree unchanged. |
+| 08-AJ · D8–D10 | Restore a project, write output and reopen it. Restore the same snapshot a second time. | The first restore keeps its output across reopen. The second starts empty. Neither changes the other’s files. |
+| 08-AK · D8–D9 | Snapshot a project, add a photograph to its external collection and restore with Reconnect. Repeat after revoking the grant and with a replacement collection at the same path. | Browsing never opens the target. The authorized restore sees the added photograph. Neither a revoked grant nor path reuse allows substitution or restores access. |
+| 08-AL · D8–D9 | Restore with Detach while the archive and valid grants are available. Inspect the binding, reopen the project and explicitly reconnect. Repeat reconnection without authority. | The reference survives. Inspection and reopen never contact the archive. Only the authorized explicit request binds it. |
+| 08-AM · D8–D9 | Retry Create fresh after allocation but before receiving a reply. Repeat with another binding to the same storage in the same project. | The retry finds the first directory with its contents intact. The second binding gets independent empty storage. |
+| 08-AN · D8, D10, D13 | Browse a saved project, edit a writable clone and restore the original project. Keep a reader pinned to the pre-restore revision. | The saved root stays read-only. The clone keeps its edits. The restored project gets a fresh history and the reader retains its original view. |
+| 08-AO · D8 | Save snapshots of `Projects` and `Dependencies` on one partition. Change both. Restore `Projects` and reset after acknowledgement, before requesting the second restore. | The restored project and newer dependencies survive together. The filesystem initiates no further restore. The application can inspect the versions and decide how to proceed. |

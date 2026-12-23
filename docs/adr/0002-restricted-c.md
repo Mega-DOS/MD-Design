@@ -16,6 +16,6 @@ For example, a service may wait for requests forever. An authorized caller can s
 
 ## Consequences
 
-**Scope amended by [ADR 0003](0003-core-and-userland.md).** Apply the rules for recursion, dispatch, allocation and stack bounds to the core and designated critical user programs. The compiler can use recursion while enforcing the prohibition for a kernel build. A feature missing from an early compiler remains implementation work unless a restriction is independently justified.
+**Scope amended by [ADR 0003](0003-core-and-userland.md) and [ADR 0004](0004-executive-languages.md).** Apply the rules appropriate to each target under 06. The compiler can use recursion while enforcing the prohibition for a kernel build. A feature missing from an early compiler remains implementation work unless a restriction is independently justified.
 
 Use the [coding guides](../../research/restricted-c-guides.md) to identify risks worth investigating. Mega-DOS is a consumer operating system. Safety-of-life certification is outside our scope.

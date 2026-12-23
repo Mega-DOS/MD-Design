@@ -12,7 +12,7 @@ This specification defines observable behavior. **Must** identifies a requiremen
 
 | Unit | What belongs to it | What crossing its boundary requires |
 | --- | --- | --- |
-| Job | Admission, RAM commitment, lifetime of grants derived from the job | Explicit grants to other jobs |
+| Job | Admission, resident minimum, committed maximum, lifetime of grants derived from the job | Explicit grants to other jobs |
 | Process | A private virtual address space, even among siblings in one job | A grant for each shared region and access mode |
 | Thread | A schedulable execution path | Threads in a process already share memory. The program and runtime must coordinate its use. |
 
@@ -49,34 +49,51 @@ Before reusing memory, the implementation must retire stale mappings and cached 
 
 ### J5 · Admission and ordinary allocation
 
-At launch a job requests a minimum `m` and a preferred maximum `p` in the machine’s allocation units. Let `A` be the largest capacity the system can still guarantee to this job after accounting for its admission costs. Apply the first matching row. The admission decision and reservation must be indivisible with respect to competing requests.
+**Job guarantee.** At launch the job requests a resident minimum `m` and a preferred maximum `p`. Keep the minimum fixed and negotiate the largest supportable committed maximum `g` up to `p`. All processes in the job share these amounts.
 
-| Condition | Result |
+- **Resident minimum.** Reserve capacity for `m` in RAM. If the job uses `u` ordinary pages, keep at least `min(u, m)` resident. This guarantees a quantity of RAM. Pinning particular pages for a device needs a separate check.
+- **Committed maximum.** Guarantee backing for all `g` ordinary pages, including the minimum and the portion still unused. Returning pages reduces use while preserving the commitment. An increase requires J6.
+
+**Admission.** Count in whole pages. Let `R` be RAM available for ordinary jobs after unavailable RAM, system reserves, admission costs and protected extras. Let `S` be usable capacity in swap set aside exclusively for these jobs. Include the pager’s resident workspace in system reserves. Count neither unreserved free disk space nor a second copy of the same backing. Use zero for `S` until [storage and paging are ready](#enabling-reserved-swap) and whenever swap is disabled.
+
+| Test across admitted jobs | Required bound |
 | --- | --- |
-| `m > p` or the request is unrepresentable | Reject the request without changing commitments. |
-| `A < m` | Decline launch. Leave existing jobs and guarantees intact. |
-| `m ≤ A < p` | Admit and report `A` as the approved maximum. |
-| `p ≤ A` | Admit and report `p` as the approved maximum. |
+| Resident capacity | `sum(max(m, pinned ordinary pages)) ≤ R` |
+| Committed capacity | `sum(g) ≤ R + S` |
 
-The job can draw ordinary memory up to this maximum across all its processes. The minimum is included. An allocation beyond the maximum must not silently consume extra capacity. Returning ordinary pages reduces use while preserving the guarantee.
+Charge each resource once. Include any additional nonpageable requirement beyond a job’s minimum in the resident test. A new pin, optional grant or system reserve must still leave both bounds satisfied. Idle purgeable storage counts as available only when it can actually be reclaimed in time. Move outstanding charges to a reserve before retiring a guarantee.
 
-**Accounting invariant.** In a common physical unit, with disjoint charges,
+Let `F` be the remaining resident capacity and `A` the remaining commitment after those charges. Check and reserve both amounts in one decision. Use checked arithmetic.
 
-`system reserves + sum of active guarantees + protected extras ≤ physical RAM`
+| Condition, in order | Result |
+| --- | --- |
+| `m > p` or the request is unrepresentable | Reject without changing commitments. |
+| `F < m` or `A < m` | Decline launch and preserve existing guarantees. |
+| Otherwise | Admit with `g = min(p, A)`. Reserve the backing before reporting success. |
 
-- System reserves include unavailable RAM, system overhead and safe provision for the mappings needed to honor admitted jobs. Count each cost in one place. Move outstanding charges to a reserve before retiring the corresponding guarantee.
-- Protected extras include live temporary allocations and above-guarantee buffers protected against purging. Idle discardable contents can count as available only when they can actually be reclaimed before the capacity is needed.
-- A job’s current ordinary use is already covered by its guarantee. Adding it again double-counts RAM. A guarantee covers physical capacity. An individual bounded arena may fill while another arena still has space.
+**Without swap**, every approved page must fit in RAM. Since both the minimum and pinned ordinary pages are covered by the maximum, checking the sum of maxima covers both requirements. This is the original RAM-only admission rule.
 
-**Worked admission.** Suppose a 16 MiB machine has 3 MiB reserved, 5 MiB committed to other jobs and 1 MiB in protected extras. The remaining 7 MiB admits a request for 4–10 MiB at 7 MiB. If the new job uses just 2 MiB, the other 5 MiB of its guarantee still belongs to it. A second job cannot claim that capacity. These figures illustrate the arithmetic and set no subsystem budgets.
+**Worked admission.** A 16 MiB machine reserves 3 MiB for the system and 1 MiB for protected extras. Other jobs have 5 MiB committed. With no swap, a request for 4–10 MiB gets 7 MiB. Even if it uses only 2 MiB, the remaining 5 MiB is committed. With the same net RAM budget and 3 MiB of reserved swap, the request can get all 10 MiB, including 4 MiB guaranteed resident. No amount of swap can admit it if less than 4 MiB of resident capacity remains. These figures illustrate the contract and set no subsystem budgets.
+
+#### Reservations within a job
+
+The memory manager checks and charges each request against the job’s remaining commitment atomically. A valid ordinary page request within that commitment cannot fail because a different job needs backing. Userland allocators can set aside pages they already control for particular operations. The kernel needs no per-collection reservations.
+
+For example, 7 MiB covers 1,792 pages of 4 KiB. With 1,791 in use, a compiler and assembler can both observe one page left. Only one can acquire it while the other holds it. An explicitly fallible operation can report refusal before changing its destination.
+
+#### When an application runs out of memory
+
+If an application cannot obtain memory required to continue, **terminate the requesting process immediately** through [07 K4](07-microkernel-and-hal.md#waits-and-faults). Use the same rule for a private copy required by a write fault when no backing can be secured. Never select an unrelated process as a victim. Do not depend on application cleanup, a new allocation or a successful disk write to record the failure.
+
+A refused launch, optional increase, cache request or explicitly fallible operation returns its normal failure result. A full swap reservation pool alone is no reason to stop a process. Honor existing commitments. Failure to supply already promised backing is a system fault. Distinguish a lost storage device or broken accounting from a job exhausting its own budget.
 
 ### J6 · Increasing a guarantee
 
-A running job may request a higher maximum. The system may decline. The old guarantee stands until approval, including after refusal. Approval commits the entire increase before reporting success. A job must tolerate a refusal without compromising its existing work.
+A running job may request a higher committed maximum without changing its resident minimum. Recheck both J5 bounds. The system may decline. The old guarantee stands until approval, including after refusal. Approval commits the entire increase before reporting success. A job must tolerate a refusal without compromising its existing work.
 
 ### J7 · Optional allocations and pressure
 
-An optional allocation must never displace another job’s guarantee. Either request above the approved maximum may fail and neither changes that maximum.
+An optional allocation must never displace another job’s guarantee. Both requests below can fail. Neither changes the approved maximum.
 
 | Class | After a successful request | Example |
 | --- | --- | --- |
@@ -87,9 +104,17 @@ Before using a purgeable buffer, a client must be able to protect it and learn w
 
 Purging a buffer inside an ordinary guarantee must leave the full guarantee available to that job. Memory pressure alone must never authorize disposal of live ordinary data, protected temporary data or unsaved edits.
 
+#### Enabling reserved swap
+
+Every boot starts with RAM alone. After the first independent storage read, the system may add reserved swap from the [VM subvolume](08-disk-and-recovery.md#vm-subvolume) once the [resident paging path](07-microkernel-and-hal.md#k3--memory-and-authority) is ready. [P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) permits this during self-hosting. Existing grants stay unchanged until a job requests an increase.
+
+Apply J5 to the same ordinary allocations with swap enabled. Reserve backing for at least the portion of total commitments that exceeds available RAM. An evicted page releases a frame and stays charged. A reserved virtual address alone supplies no backing. Compare [Windows virtual address reservation and commitment](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc) and [Linux commitment accounting](https://docs.kernel.org/mm/overcommit-accounting.html).
+
+Never remove backing needed by an outstanding guarantee. If the system promises private copies on write faults, charge that capacity before granting the mapping. Paging ordinary data does not require fault-driven copying. Page replacement policy and the layout of slots within reserved extents remain open.
+
 ## Acceptance cases
 
-Record the requested and granted capacities, current use, physical charges, grant lifetimes and externally visible outcomes. Run with swap disabled.
+Record requested and approved capacities, use, residency, swap reserved, grant lifetimes and externally visible outcomes. Use RAM alone for the admission examples unless the case specifies swap. Apply the [P1 rules](02-reference-machine.md#p1--two-workloads-to-demonstrate) to workstation runs.
 
 | Case | Exercise | Required observation |
 | --- | --- | --- |
@@ -98,7 +123,10 @@ Record the requested and granted capacities, current use, physical charges, gran
 | 01-C · J3–J4 | Map the ring buffer read-only in another job. Attempt a write. Repeat with explicit write grants to both participants. End the allocating job during a transfer. | First write faults. Both authorized writers can then publish changes. Data pages count once and cannot be reused before device access stops. |
 | 01-D · J5 | Request 4–10 units with 3, 4, 7 and 12 units available in separate runs. Race two otherwise admissible jobs for the final 4 units with a minimum of 4 each. | Decline, grant 4, grant 7 and grant 10 respectively. Exactly one competing job starts while the 4 units remain committed. |
 | 01-E · J5–J6 | Refuse an increase from 7 to 9. Consume the original 7. Free capacity elsewhere and approve 9. | All 7 remain available after refusal. The additional 2 become guaranteed only on approval. |
-| 01-F · J7 | Apply pressure with an idle cache, a cache in use and protected output. Deny every optional request on a repeat run. | Only the idle cache can lose contents. Reacquisition reports the loss. Required base workloads still complete. |
+| 01-F · J7 | Apply pressure with an idle cache, a cache in use and protected output. Deny every optional request on a repeat run. | Only the idle cache can lose contents. Reacquisition reports the loss. Both P1 workloads still complete in the acceptance configuration with optional requests denied. |
+| 01-G · J5 | With extras denied, let two processes in one job each observe the last available page. Race their explicitly fallible requests for it. Have the winner abandon its edit and release the page. | The page is charged once. The loser preserves its previous data and can retry after release. Neither the job guarantee nor another job’s balance changes. |
+| 01-H · J5–J7 | Run the 4–10 MiB example with 7 MiB remaining commitment, then with 3 MiB of added swap backing. Separately leave only 3 MiB available for residency and ample swap. | Approve 7 and 10 MiB respectively. Refuse the third launch. In the second run, leave no capacity for further commitments and exercise the full grant. At least 4 MiB stays resident when fully used. |
+| 01-I · J4–J7 | Deny an optional increase, then exhaust the commitment and require one more page with no backing available. Keep a separate editor running. | The refusal leaves the app running. The required allocation failure stops the requesting process without allocating. The editor retains its unsaved work and the failure is reported. |
 
 ## Boundaries for later specifications
 

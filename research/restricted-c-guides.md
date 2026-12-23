@@ -2,9 +2,17 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-**Planning research.** Which restrictions can protect the core, and how can we tell when a user program needs a tighter memory budget on a 16 MiB machine without swap?
+**Planning research.** Which restrictions can protect the core, and how can we tell when a user program needs a tighter memory budget on the [16 MiB reference machine](../docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate)?
 
-Start by evaluating stack use, checked sizes and explicit failure paths. [ADR 0003](../docs/adr/0003-core-and-userland.md) gives the core and selected critical programs the strictest checks. The compiler can use a recursive parser. Measure its stack and heap alongside the running system.
+Start by evaluating stack use, checked sizes and explicit failure paths. [ADR 0004](../docs/adr/0004-executive-languages.md) requires stack proofs for privileged code and selected critical programs, including designated Executive services. The compiler can use a recursive parser. Measure its stack and heap alongside the running system.
+
+## How mature is C23?
+
+[ISO published C23 in October 2024](https://www.iso.org/standard/82075.html). [WG14](https://open-std.org/jtc1/sc22/wg14/www/projects.html) lists C2y as the successor under development. [GCC 15](https://gcc.gnu.org/gcc-15/porting_to.html) made GNU C23 the default for C. [Clang’s status table](https://clang.llvm.org/c_status.html) lists partial support for both C17 and C23. Check the facilities we rely on individually. Keep the ISO target distinct from a compiler’s default extensions.
+
+**AArch64 check.** Apple Clang 21.0.0 compiled six separate probes with `--target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -std=c23 -Oz -S` under both `-x c` and `-x objective-c`. They exercised bare `bool` and `true`, an integer `constexpr` in `static_assert`, an enum with fixed underlying type, `nullptr`, unsigned `ckd_add` from `<stdckdint.h>` and the `202311L` version check. This covers translation of those cases. The [native compiler study](native-compiler.md#language-and-output) shows how much can vary between toolchains.
+
+**Two consequences for ports.** Clang accepted `int f();` followed by a call with one argument in C17 mode and rejected that call in C23 mode. An empty parameter list now specifies zero arguments. Check prototypes in imported C. For an existing non-null allocation, [C23 §7.24.3.7](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf#page=379) makes `realloc(p, 0)` undefined. [WG14 discussed the compatibility problems](https://open-std.org/jtc1/sc22/wg14/www/docs/n3684.pdf#page=26) when considering another change. Use `free(p)` explicitly when the intent is to release storage.
 
 ## What NASA and JPL actually published
 

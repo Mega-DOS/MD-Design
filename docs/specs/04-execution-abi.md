@@ -53,7 +53,7 @@ Both offline builds must work without extended properties, a type registry, ZIP,
 
 ### Initial stack size
 
-For [restricted builds](06-base-languages.md#c1--what-the-bootstrap-must-build), the linker checks the explicit stack budget under [09 N3](09-native-tools.md#explicit-stack-budgets). Ordinary programs, including the native tools, supply a stack allocation size without a static proof. Both use the same launch interface. The call graph and proof stay in the build.
+For [restricted builds](06-base-languages.md#c1--what-the-bootstrap-must-build), the linker checks the explicit stack budget under [09 N3](09-native-tools.md#explicit-stack-budgets). Programs outside the proof requirement, including unselected Executive services and the native tools, supply a stack allocation size without a static proof. Both use the same launch interface. The call graph and proof stay in the build.
 
 For a Mega-DOS user program, round the initial thread’s requested size up to a whole target page. Write that same byte count into both [PE32+ optional header fields](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#optional-header-windows-specific-fields-image-only), `SizeOfStackReserve` at offset 72 and `SizeOfStackCommit` at offset 80. Both are little-endian `u64` values relative to the optional header. A native unit manifest supplies the same size. Exclude the guard page.
 
@@ -111,7 +111,7 @@ After admission, create a private address space and install only the explicitly 
 
 ### Stack allocation and guard pages
 
-The Executive takes the initial stack size from A2. For an additional thread, the creation request supplies an entry point and an explicit page-rounded size. Restricted builds use the linker-generated constant for that entry. Ordinary user programs can choose their worker stack sizes. No per-thread table or stack analysis is required at launch. The job guarantee in `MDLP` is unchanged.
+The Executive takes the initial stack size from A2. For an additional thread, the creation request supplies an entry point and an explicit page-rounded size. Restricted builds use the linker-generated constant for that entry. Other programs can choose their worker stack sizes. No per-thread table or stack analysis is required at launch. The job guarantee in `MDLP` is unchanged.
 
 Before the thread runs, validate its entry point, positive whole-page size and address range, including room for the guard. Allocate the entire usable stack and charge it once against the job’s available guarantee under [01 J5](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). If the allocation or guard cannot be provided, fail creation and unwind the new charges. Never shrink the allocation to make a thread fit. Keep the stack until the thread has stopped.
 
@@ -119,7 +119,7 @@ Where Mega-DOS controls the active page tables, each downward-growing stack must
 
 ### Launch record
 
-**Launch header `MDLP`, 48 bytes.** Offsets 16 and 24 hold `u64` minimum and approved maximum in bytes for the entire job at launch. Check both against the admitted job. Offsets 32 and 36 hold `u32` grant and argument counts. Offset 40 holds a reserved zero `u64`. A later increase changes the live job guarantee. A launch record is a snapshot.
+**Launch header `MDLP`, 48 bytes.** Offsets 16 and 24 hold the [resident minimum and approved committed maximum](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation) as two `u64` values in bytes for the entire job at launch. Check both against the admitted job. Offsets 32 and 36 hold `u32` grant and argument counts. Offset 40 holds a reserved zero `u64`. A later increase changes the live job guarantee. A launch record is a snapshot.
 
 1. Each 16-byte grant entry contains four `u32` fields in order — role, local handle, rights and flags. Initial file roles are 1 input, 2 output and 3 diagnostics. Rights bits 0 and 1 allow read and write. Flag bit 0 allows delegation. 10 assigns additional roles and type-specific rights. Reject unrecognized combinations.
 2. Each argument follows as a `u32` byte length and that many UTF-8 bytes, without embedded NUL or a terminator. Pad each argument with zeros to a multiple of four bytes. Supply no implicit arguments or environment.
@@ -128,6 +128,8 @@ Where Mega-DOS controls the active page tables, each downward-growing stack must
 **Assembler example.** A build requests 4–10 MiB and receives 7 MiB. Give the compiler a separate handle for launching the assembler in the same job. The compiler submits two grants with the launch request, one input and one output without onward delegation. The launch service installs them directly in the child. With no text arguments the assembler receives 80 bytes. Example grant entries are `(1, 11, 1, 0)` and `(2, 12, 2, 0)`. The assembler shares the same 7 MiB commitment. It can still use 11 after compiler exit. Cancelling the job expires both grants, including any derived mappings in surviving services.
 
 ## A6 · Service calls and buffer lifetime
+
+A service may implement operations in C23 or Objective-C23. The [interface contract](10-executive-and-dos.md#proposed-interface-contracts) uses the same handles, operations and bounded data in either case. Keep object pointers, selectors, class layouts, ownership conventions and exceptions within the process.
 
 **Proposed synchronous trap.** Use `svc #0` with `x8` selecting 0 for process exit or 1 for a call. Exit takes a 32-bit code in `w0` and never returns. A call uses this register contract. Zero-extend all 32-bit inputs.
 

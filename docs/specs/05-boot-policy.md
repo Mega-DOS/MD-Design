@@ -78,7 +78,7 @@ The health service must establish all of the following without waiting for a use
 
 - The running release and mounted read-only snapshot agree with the attempted image. The user-space storage driver can read the system without loader assistance.
 - The matching machine state opens successfully and required migrations have finished. All required services are ready.
-- The protected DOS interpreter is reachable and can launch a program. A proposed check runs a minimal built-in test program in a fresh process, with only a completion channel, and verifies its exit. A broken optional desktop or shell must leave DOS reachable.
+- The protected DOS interpreter is reachable and can launch a program. A proposed check runs a minimal built-in test program in a fresh process, with only a completion channel, and verifies its exit. A broken optional desktop or shell must leave the built-in shell reachable.
 
 **Commit point.** Recheck the live policy and compare the installation, record generation, attempted pair and attempt number under the same serialized decision that promotes B with 8. If any binding changed or authorization was lost, reject the confirmation. Publish B with 8 as confirmed and clear the pending attempt in one durable operation. An old, duplicate or unauthorized request cannot promote a later trial.
 
@@ -115,4 +115,4 @@ Keep the trusted loader identity, selected manifest and module identities, polic
 | 05-G · B1, B5–B6 | Damage the preferred recovery copy, then simulate a hang and interrupt an offline repair. Cut power during replacement of the inactive copy. | A permitted complete copy remains reachable. A successful repair starts a fresh trial. No on-device qualification boot is required. |
 | 05-H · B1, B3 | Offer a local build to a reduced-protection release and then to a deliberately converted developer installation. | Only the explicit developer selection may run the local build. Neither path silently changes installation mode. |
 
-07 owns the enforcement of startup grants and watchdog handoff. 08 must demonstrate durable record updates, compatibility with the oldest supported loader, reclamation of unused snapshots and recovery metadata independent of `CONFIG:` damage. 10 defines the trusted service checks, DOS fallback and user-facing diagnostics.
+07 owns the enforcement of startup grants and watchdog handoff. 08 must demonstrate durable record updates, compatibility with the oldest supported loader, reclamation of unused snapshots and recovery metadata independent of `CONFIG:` damage. 10 defines the trusted service checks, fallback to the built-in shell and user-facing diagnostics.

@@ -4,48 +4,59 @@
 
 **Draft for review** · Requires [04 Execution ABI](04-execution-abi.md) · Informs [09 Native tools](09-native-tools.md)
 
-Mega-DOS targets the full C23 standard. A compiler can translate a recursive function for an application and reject that same function when building the microkernel. The distinction is which program we are building.
+Mega-DOS targets C23 and admits Objective-C23 in the Executive. A compiler may translate its own recursive parser and reject that same routine when building the microkernel.
 
-**Must** identifies a requirement. **Proposed** identifies a mechanism to test. [ADR 0002](../adr/0002-restricted-c.md) explains when a risk or resource cost justifies a restriction. See the [glossary](../../GLOSSARY.md) and [coding guide research](../../research/restricted-c-guides.md).
+**Must** identifies a requirement. **Proposed** identifies a mechanism to test. [ADR 0002](../adr/0002-restricted-c.md) explains when a risk or resource cost justifies a restriction. See the [glossary](../../GLOSSARY.md) and [coding guide research](../../research/restricted-c-guides.md). The [C23 compiler checks](../../research/restricted-c-guides.md#how-mature-is-c23) give examples of features tested on AArch64.
 
 ## C1 · What the bootstrap must build
 
-The bootstrap uses C23 and AArch64 assembly. The bootstrap core starts the first isolated services and stays resident as the microkernel. Include a facility there only when bootstrapping depends on it. The kernel can reclaim retired loader storage under A3.
+Use restricted C23 for the HAL and microkernel, with AArch64 assembly where needed. Keep privileged preprocessing simple. Prefer typed constants and functions over macros that hide control flow or evaluate arguments repeatedly. Full C23 preprocessing is available. Direct and indirect recursion are forbidden in privileged code, even if a depth limit appears obvious.
 
-[ADR 0003](../adr/0003-core-and-userland.md) separates the rebuild inventory from the scope of restricted C. Choose the checks by the role of the output.
+The bootstrap core starts the first isolated services and stays resident as the microkernel. Include a facility there only when bootstrapping depends on it. The kernel can reclaim retired loader storage under A3.
 
-| Target | Required checks |
+[ADR 0003](../adr/0003-core-and-userland.md) separates the rebuild inventory from assurance. [ADR 0004](../adr/0004-executive-languages.md) sets the language boundary. Select checks by the role of each output.
+
+| Target | Languages and checks |
 | --- | --- |
-| Privileged code | The HAL, microkernel, any nanokernel or hypervisor and any other kernel-mode code must pass all restrictions, static stack proofs and explicit link budgets. No recursion exceptions. Apply the same checks to privileged startup code before isolation, including its statically linked helpers. |
-| Executive services | Apply the restrictions and stack checks even at EL0. C6 describes the evidence needed to consider an exceptional use of recursion. No exception is currently approved. |
-| Selected critical user programs | A build may explicitly designate a critical program for the full restricted profile. Once selected it must pass every required check. |
-| Ordinary user programs | The compiler, assembler, librarian, linker, checkers, build driver and image tools run here by default. Ordinary C23 permits recursion, callbacks and heap allocation. Require no static stack proof. |
+| Privileged code | Restricted C23 and assembly. Always require the C6 stack proof and explicit budgets. Include privileged startup, the HAL, the microkernel and any future nanokernel or hypervisor. |
+| Executive services | Full C23 and Objective-C23 with ARC. Require the C6 proof and budgets only for services explicitly selected as critical. Service isolation, input checks and memory accounting apply to every service. |
+| Selected critical user programs | The build may require the same proof and budgets for a specific program. |
+| Ordinary user programs | The compiler, translator, assembler, librarian, linker, checkers, build driver and image tools run here by default. Recursion, callbacks and heap allocation are available. No static proof is required. |
 
-A **restricted build** is a build of a target in the first three rows. Apply its rules to every linked component, including imported code, runtime helpers and selected archive members. A library used by a compiler and the Executive must meet the Executive’s rules in the Executive build. A program’s presence in a verified release or a bootstrap image does not by itself select this profile.
+A **restricted build** in 04, 06 and 09 is an output requiring a C6 proof. An Executive service can be a restricted build in either language. Apply its checks to all linked code, including imported libraries, runtime helpers and selected archive members. Declare critical targets in the build inputs. Failure to prove a bound must never silently change that designation. The roster of critical services is open.
 
-The bootstrap compiler must rebuild the entire base system. Both it and a richer production compiler must enforce the required profile for each target. For ordinary userland, impose a coding restriction for memory use only after a reproducible failure of the [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate) identifies the cause. Prefer a local fix. The 16 MiB physical limit, job accounting, protection and safe failure requirements still apply.
+The native tools must rebuild the entire base system. Both native and richer production tools must enforce the required checks for each target. For ordinary userland, impose a coding restriction for memory use only after a reproducible failure of the [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate) identifies the cause. Prefer a local fix. The 16 MiB physical limit, job accounting, protection and safe failure requirements still apply.
 
 ## C2 · C23 by default
 
-Implement [C23 (ISO/IEC 9899:2024)](https://www.iso.org/standard/82075.html). Standard constructs retain their standard meaning. Any C23 facility is available to a target unless a rule in this specification restricts its use. An ordinary C23 compiler for the target ABI must be able to translate those sources with the project headers. Require no Mega-DOS syntax or annotations.
+Implement [C23 (ISO/IEC 9899:2024)](https://www.iso.org/standard/82075.html). Standard constructs retain their standard meaning. Any C23 facility is available to a target unless a rule in this specification restricts its use. An ordinary C23 compiler for the target ABI must be able to translate the C sources with the project headers. Require no Mega-DOS syntax or annotations.
 
 | Question | Governing rule |
 | --- | --- |
 | What does the compiler implement? | Target full C23. Track missing features, target choices and implementation limits explicitly in 09 Native tools. |
-| Which checks apply? | C1 selects the profile. C3 applies to every program. The restrictions on allocation, dispatch, recursion and stack bounds in C4–C6 apply to restricted builds. |
+| Which checks apply? | C3 applies to every program. Use the techniques in C4 and C5 where useful. C1 identifies outputs that must pass C6. |
 | What can run at a particular stage? | Use the [freestanding and hosted environment rules](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3096.pdf#page=27). Early boot can depend only on services and runtime support available at that point. |
 | What crosses a public boundary? | Follow [04 A1](04-execution-abi.md#a1--calls-between-c-and-assembly). Passing a structure by value between C functions does not change the public C and assembly interface. |
 
-### Restrictions for core and selected critical programs
+### Objective-C23 in the Executive
 
-| Restricted use | Reason | Rule |
-| --- | --- | --- |
-| Dynamic allocation without an explicit bounded pool or arena, including silent heap fallback | A request could consume the workspace needed to complete an operation or report failure. | C4 |
-| Function pointers outside typed, immutable dispatch tables with known targets | A runtime-installed target defeats complete call analysis. | C5 |
-| Direct or indirect recursion, including tail recursion | Untrusted input could determine call depth. Restricted code must not depend on tail-call optimization for stack safety. | C6 |
-| Stack use without a statically provable upper bound | Even a leaf routine can exhaust its stack on a single input. The system must be able to reserve enough memory before execution. | C6 |
+**Objective-C23** is the project’s term for Objective-C with C23 as its base language. [Clang’s language modes](https://clang.llvm.org/docs/UsersManual.html) distinguish the Objective-C features from the underlying C dialect. Use ordinary C23 translation units alongside Objective-C sources. The requirement that standard C compilers accept the C sources applies to the C translation units.
 
-These rules apply after preprocessing and across translation units. A macro that expands to a prohibited call must receive the same diagnostic as a handwritten call. Code that uses a macro safely remains legal.
+A service can use an [Objective-C protocol](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/WorkingwithProtocols/WorkingwithProtocols.html) to express a local interface. Keep the client contract independent of the service language under [10 E1](10-executive-and-dos.md#proposed-interface-contracts). No Objective-C runtime is required in privileged code or in a C client.
+
+**Naming preference.** Prefer descriptive names such as `FileOpen`, `StreamSlice` and `Readable` without a mandatory two-letter prefix. Resolve conflicting definitions within the same service at build time. Independent processes may reuse names.
+
+**Automatic reference counting (ARC).** Executive Objective-C23 code must use ARC for local instance ownership. Define ownership at calls and returns. Preserve the new value before releasing the old one on strong replacement, including self-assignment. Clean up on failure as well as success. Avoid or explicitly break strong cycles. No tracing collector is required. Local cleanup may drop a handle. Only an explicit, authorized operation may publish edits under [08 D12](08-disk-and-recovery.md#d12--atomic-saves-by-default).
+
+**Proposed first runtime.** Statically link each service with the classes, protocols and library functions it uses. Resolve the allowed method implementations at build time. Let a receiver select among them at run time. Keep the method set fixed after startup. Try this before admitting code loading, method replacement or arbitrary forwarding. Keep allocator, weak reference, autorelease and error-handling choices open. Measure startup, dispatch, metadata, caches, allocation and cleanup. Check the system library for implicit allocation, callbacks and re-entry into services before using it in a critical path. No framework or runtime ABI has been chosen.
+
+**Proposed approach to destruction.** Prefer shallow ownership. A collection can own its storage directly even when it represents a deep tree. For a private chain, detach each successor before dropping its predecessor. A shared tail must remain intact for its other owners. The [Objective-C study](../../research/objc-runtime.md#how-deep-can-destruction-go) tests synchronous approaches. Measure time spent in cleanup as well as stack and storage use.
+
+**For a selected critical service**, include all possible method implementations and runtime paths in the C6 proof. Include implicit releases, finalizers and field cleanup. Acyclic data alone cannot rule out recursive calls. A protocol describes a signature. It cannot certify that the set of receivers is complete. Reject an incomplete proof. For a service outside that set, test the same interfaces under load and exhaustion with normal stack charging and guards.
+
+### Checks on restricted builds
+
+C4 and C5 show ways to keep storage and control flow easy to analyze. They impose no general C syntax bans. The build must account for every possible call, reject prohibited cycles and prove every stack fits its budget. Check expanded macros and calls across translation units. Rewriting a call as a macro cannot evade a diagnostic.
 
 ### Usage guidance and examples
 
@@ -89,7 +100,7 @@ An ordinary enum works for a parser’s internal state. A [fixed underlying type
 
 #### Pointers, unions and structures
 
-C23 supports [`nullptr`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3096.pdf#page=69) alongside ordinary null pointer constants, including `0` and `(void *)0`. C5 forbids null dispatch entries in any spelling. The restriction applies to the contents of the table.
+C23 supports [`nullptr`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3096.pdf#page=69) alongside ordinary null pointer constants, including `0` and `(void *)0`. The example in C5 needs a valid callable target in every slot it uses.
 
 A compiler token can use a general C23 union. In a layout test, a token held a one-byte kind and either a 64-bit integer or a text span made of two 32-bit fields. Apple Clang 21.0.0 targeting `aarch64-none-elf` gave 24 bytes per token with separate fields and 16 bytes with a union after the kind, including padding. At 4,096 tokens the difference is 32 KiB. Repeat this comparison with the actual compiler.
 
@@ -111,9 +122,11 @@ For example, a reader following links in a table of `max_records` entries can re
 
 ## C4 · Allocation and failure
 
-In a restricted build, every dynamic allocation must name a bounded pool or arena with an owner, capacity and lifetime. A pool returns individual slots to use. An arena reclaims its allocations together on reset. No reference may survive release or reset. Callers must handle failure. Never fall back to a general heap.
+Prefer bounded pools and arenas for privileged storage and other predictable workloads. Identify the owner, capacity and lifetime. A pool returns individual slots to use. An arena reclaims its allocations together on reset. No reference may survive release or reset. Callers must handle failure. An allocator promising a bounded pool must never silently fall back to a general heap.
 
-[01 Jobs and memory](01-jobs-and-memory.md) governs the job’s physical guarantee. An Executive service’s request arena can fill even when the job has spare pages. An approved increase can fund another arena. Protected temporary space and purgeable caches remain optional. Both reference workloads must work when all extras and increases are denied.
+[01 Jobs and memory](01-jobs-and-memory.md) governs the job’s resident minimum and committed maximum. An Executive service’s request arena can fill even when the job has spare pages. An approved increase can fund another arena. Protected temporary space and purgeable caches remain optional. Both reference workloads must work when all extras and increases are denied.
+
+An explicitly fallible operation can reject work before making changes. If an application needs an allocation to continue and cannot obtain it, [terminate that process](01-jobs-and-memory.md#when-an-application-runs-out-of-memory). Keep fault handling independent of heap allocation.
 
 This example reserves a byte range in an existing buffer. The owner supplies a valid arena and a separate output slot. Its policy rejects empty requests. Failure leaves both the cursor and output unchanged.
 
@@ -141,7 +154,7 @@ Account for alignment and metadata before reserving storage for typed objects. F
 
 ## C5 · Typed, immutable dispatch
 
-In a restricted build, C function pointers may appear only in immutable dispatch tables. Each entry must name a function of the declared type, known at build time. Runtime selection is permitted. Reject mutable slots, null entries, target casts, callback parameters and returning a function pointer. Keep tables read-only after relocation on protected mappings.
+Prefer typed, immutable dispatch tables with known targets for privileged code. For restricted builds, any indirect call must have a complete, verifiable target set. This applies equally to function pointers, callbacks and Objective-C sends. A callback with known targets can qualify. An unchecked address from a requester cannot. Keep immutable tables read-only after relocation on protected mappings.
 
 **Proposed form.** Use a file-local array of constant pointers and call directly through a checked index. Here the caller supplies a writable destination of the stated length. Each reader borrows it under A1.
 
@@ -165,19 +178,19 @@ int read_from(size_t source, uint8_t *dst, size_t length)
 }
 ```
 
-Both readers belong to the call graph. Removing `const` makes the slots writable. An ordinary C compiler can accept that change. A restricted build must reject it even if no assignment occurs.
+Both readers belong to the call graph. Removing `const` makes the slots writable. A restricted build must then account for all assignments that can reach the call. Reject a call whose targets cannot be established.
 
 ## C6 · Recursion and assembly
 
-Direct and indirect recursion, including tail recursion, are forbidden in restricted builds. The microkernel admits no exceptions. The native tools must check the complete set of possible calls in each such program unit. A program that passes translation one file at a time can still fail here.
+Privileged code must never recurse, directly, indirectly or through a tail call. The current C6 proof also rejects cycles in explicitly selected critical programs. Executive services outside that set may recurse. The native tools must check the complete set of possible calls in each restricted program unit. Separate translation of every file can succeed while the link still fails.
 
-1. Record direct calls and every permitted target of each dispatch site before optimizations can hide a source cycle. Include calls introduced by compiler helpers.
+1. Record direct calls and all possible indirect targets, including Objective-C method implementations before optimizations can hide a source cycle. Include calls introduced by compiler helpers.
 2. Resolve references across the selected COFF `.OBJ` files and selected `.LIB` members. Include assembly paths back into C. Reject unresolved targets and missing or incompatible call information.
 3. Reject every cycle and identify a path. If `read_image` calls `read_from`, report `read_from → read_image → read_from` even when a test only selects `read_disk`. Two readers calling the same leaf are legal.
 
 For example, a restricted parser can push one record per open parenthesis and diagnose the first push beyond capacity. A compiler in ordinary userland may instead use recursive descent. Test its peak memory and handling of excessive nesting on the reference machine.
 
-**Future Executive exception.** No exception is currently authorized. A proposal for a specific Executive routine would need a compelling reason to prefer recursion over iteration, a statically provable maximum depth on every path and a bound on the total stack at that depth. It must explain how the native tools would enforce both limits and test the boundary with hostile inputs. A depth argument alone grants no permission to recurse. The stack requirement below would still apply.
+**Future exception for a selected critical service.** No exception to this proof rule is currently authorized. A proposal for a specific critical Executive routine would need a compelling reason to prefer recursion over iteration, a statically provable maximum depth on every path and a bound on the total stack at that depth. It must explain how the native tools would enforce both limits and test the boundary with hostile inputs. A depth argument alone grants no permission to recurse. The stack requirement below would still apply.
 
 ### Static stack bounds
 
@@ -193,12 +206,12 @@ The A3 firmware adapter needs to call services supplied at boot. Expose each suc
 
 | Stage | Responsibility |
 | --- | --- |
-| Native translation | Distinguish C23 diagnostics, implementation gaps and restricted-C violations. Identify the source location and applicable rule for illegal dispatch and unbounded allocation interfaces. |
+| Native translation | Distinguish language diagnostics, implementation gaps and target-specific violations. Preserve source locations through Objective-C translation and include compiler-generated calls in proof records. |
 | Native link | Check ABI compatibility and symbol resolution for all builds. For restricted outputs, also check all possible calls, reject cycles and prove every stack fits its budget, including interrupt nesting. Identify the offending entry, object or path. |
 | All running code | Validate inputs, check allocation and operation results, preserve ownership and handle exhaustion. Exercise these paths with malformed data and injected failures. |
 | Supplementary production analysis | Cross-check the native stack bounds against observed usage. Examine loop progress, arithmetic, concurrency and references retained after arena reset. Run more expensive tests on larger machines. |
 
-Both offline generations must enforce every check applicable to the output. A userland checker may recurse internally while rejecting recursion in a microkernel input. Missing inputs, skipped checks or exhaustion during checking must fail the build and preserve the last working output. The tools may use bounded memory and temporary disk files. The entire [02 P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) workstation shares **16 MiB of physical RAM with no swap**.
+Both offline generations must enforce every check applicable to the output. A userland checker may recurse internally while rejecting recursion in a microkernel input. Missing inputs, skipped checks or exhaustion during checking must fail the build and preserve the last working output. The tools may use bounded memory and temporary disk files. The entire [02 P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) workstation shares **16 MiB of physical RAM**. Reserved swap may supply additional backing after storage startup.
 
 [09 N4](09-native-tools.md#n4--choosing-the-bootstrap-compiler) compares a TinyCC adaptation and a new compiler against the same sources and diagnostics. Measure compiler and checker sizes, peak live RAM during compilation and linking, emitted code and data sizes, runtime helpers and changes needed to compile their own sources.
 
@@ -208,28 +221,30 @@ Report C23 coverage separately from the two offline rebuilds. A successful rebui
 
 ## Acceptance cases
 
-Use a restricted build for tests of C4–C6 unless the case specifies ordinary userland.
+Use a restricted build for C6 proof tests unless the case specifies another target.
 
 | Case | Exercise | Required observation |
 | --- | --- | --- |
-| 06-A · C1–C2 | Compile the examples in freestanding C23 mode and with the native tools for A1. Repeat the ABI checks with a 32-bit `long`. | The same source works on the matching target. The incompatible data model fails before linking. |
+| 06-A · C1–C2 | Compile the C examples in freestanding C23 mode and with the native tools for A1. Repeat the ABI checks with a 32-bit `long`. | The same source works on the matching target. The incompatible data model fails before linking. |
 | 06-B · C3 | Run a service loop over a valid 64-record chain, a cycle, an invalid index and a new valid request. Try a length that would wrap on addition. | The loop compiles without a bound annotation. Invalid requests fail before unsafe access. The final request succeeds. |
 | 06-C · C4 | Start with 4 of 16 bytes used. Independently request 12, 13 and `SIZE_MAX` bytes. Deny all extra memory. | Exact fit returns offset 4. Both failures preserve the original cursor and output. |
-| 06-D · C5 | Select each reader, then index 2. Separately remove `const`, change a signature and pass a callback parameter. | Both readers work. The bad index calls neither. Each forbidden declaration fails translation. |
+| 06-D · C5 | Select each reader, then index 2. Try a callback with two known targets, then a call with an unresolved target. | Both readers work. The bad index calls neither. The proof covers both known destinations and fails on the unresolved one. |
 | 06-E · C5–C6 | Try a direct tail call to self, a cycle through a selected archive member, a table cycle and a return path through assembly. Then share a leaf without a cycle. | Each cycle fails with a path. The shared leaf passes. An unselected archive member adds no calls. |
 | 06-F · C3–C4, C6 | Use a restricted parser to process valid input at the declared nesting limit, then one level deeper. Retry the first input. | One useful error at the limit violation. No stack overrun, leaked workspace or damage to earlier output. The retry succeeds. |
 | 06-G · C6–C7 | Remove one assembly target description, then exhaust the checker workspace in a separate run. | Both builds stop before replacing the working image. The failed check is identified. |
-| 06-H · C1, C5, C7 | In both offline generations, compile a writable dispatch table into an ordinary tool, an Executive service and a critical driver explicitly selected for restricted C. | The tool accepts the table. Both restricted builds reject it. Repeat both clean rebuilds and boots without production analyzers and record memory and sizes. |
+| 06-H · C1, C5, C7 | In both offline generations, use a callback whose destinations the checker cannot establish. Try an ordinary tool, an unselected Executive service and a critical driver selected for a proof. | The first two builds need no proof. The critical build rejects the unresolved edge in both generations. |
 | 06-I · C2–C3 | Call `encode_count` with `UINT32_MAX`, then `(size_t)UINT32_MAX + 1`. | The first call stores the maximum. The second returns `false` and leaves that field unchanged. |
 | 06-J · C2–C3 | Use `max_records` for a fixed array and an assertion. Compile a local enum and the C2 opcode enum. Try a new enumerator of 256, then decode byte 3 with the original reader. | The array has 64 entries. Both enum forms compile. The compiler rejects 256. The reader rejects 3 before dispatch. |
 | 06-K · C3–C4 | Use `size_t` operands to add one to `SIZE_MAX`, subtract one from zero and multiply `SIZE_MAX` by two. Try a representable product one byte larger than the free space. | Each overflow is reported. The last multiplication succeeds and the reservation fails. None of the four requests advances the arena cursor. |
 | 06-L · C3, C7 | Exercise all 3,000 combinations of three operations and ten standard types in each of three positions. Include negative operands, limits, narrowing and widening. Stream the cases in batches. | Both the overflow flag and stored value agree with independent mathematical results for each case. No large test table needs to reside in RAM. |
-| 06-M · C2, C5 | Compile a union with no tag and the token layout example. Compare an object pointer with `nullptr`, `0` and `(void *)0`. Then try each as a dispatch entry. | Both unions compile. All three comparisons agree. The native tools reject all three null entries. |
+| 06-M · C2, C5 | Compile a union with no tag and the token layout example. Compare an object pointer with `nullptr`, `0` and `(void *)0`. Use each to initialize a nullable pointer. | Both unions compile. All three comparisons agree. All three initializers are valid. Never call through the null value. |
 | 06-N · C2–C3, C6 | Include a guarded header twice. Toggle a build switch. Use a function-like macro to call `ckd_add`, then a macro that expands into a recursive call. | The guard and switch work. The first macro passes. The restricted build identifies the cycle in the second case. |
-| 06-O · C1–C2, C5–C7 | Compile a recursive function and a writable dispatch table as ordinary C23, then in a restricted build. Repeat the restricted build with iteration and a constant table. | Ordinary C23 accepts both examples. The restricted build rejects each violation by rule and accepts both replacements. |
+| 06-O · C1–C2, C5–C7 | Compile a recursive function and a writable table with a proven finite set of call targets as ordinary C23, then in a privileged build. Repeat with iteration. | Ordinary C23 accepts both examples. The privileged build rejects the cycle. The iterative replacement passes with all targets accounted for. |
 | 06-P · C2 | Pass and return a pointer-length structure between C functions on AArch64. Repeat after seven integer arguments. | The first call uses two argument registers. The second passes the complete pair on the stack. Both return the pair in `x0` and `x1`. |
-| 06-Q · C1–C3, C6–C7 | Link an Executive service loop that releases its temporary frame on every iteration. Then allow the stack to grow across iterations without a proven limit. Repeat in both offline generations. | The bounded version passes without a termination proof. The second link fails with a path to the growth site and preserves the working image. |
-| 06-R · C6–C7 | Build a recursive routine with a proven depth of two in the microkernel and in an Executive service. Replace it with a bounded iteration. | Both recursive builds fail under the current profile even if the frames fit. The iterative replacements pass. |
-| 06-S · C1, C4–C7 | Use a recursive parser with callbacks and heap storage in a compiler. Link the same helper into the HAL, then an Executive service. | The ordinary tool may use all three. The restricted outputs reject violations even in imported code. A measured P1 failure prompts a focused investigation of the tool. |
+| 06-Q · C1–C3, C6–C7 | Select a critical Executive service for a proof. Link its loop with the temporary frame released on each iteration. Then allow the stack to grow across iterations without a proven limit. Repeat in both offline generations. | The bounded version passes without a termination proof. The second link fails with a path to the growth site and preserves the working image. |
+| 06-R · C6–C7 | Build a recursive routine with a proven depth of two in the microkernel and in an Executive service selected for a proof. Replace it with a bounded iteration. | Both recursive builds fail under the current profile even if the frames fit. The iterative replacements pass. |
+| 06-S · C1, C4–C7 | Use a recursive parser with callbacks and heap storage in a compiler. Link the same helper into the HAL, then an unselected Executive service. | The HAL rejects recursion even in imported code. The tool and service may use the helper subject to available memory and normal failure checks. |
+| 06-T · C1–C2, C5–C7 | Build an Objective-C23 receiver with two permitted implementations in a selected critical service. Omit one runtime edge and then add an unbounded dispatch path in separate attempts. Repeat for an unselected service. | The critical link needs complete target coverage and stack bounds. Neither incomplete attempt can publish. No proof is required for the unselected service. |
+| 06-U · C2, C6–C7 | In a selected critical service, let an implicit release call the same destruction path through a strong field. Try again with a loop and a complete acyclic proof. Exercise cleanup after partial construction and with a shared tail. | Reject the cycle even when the test list is short. The proven loop fits its budget, releases each exclusively held instance once and leaves surviving owners’ links intact. |
 
 **Next evidence.** Build representative loader, parser and service routines. Measure the cost of the largest inputs and identify any C23 facilities the candidates lack. Evaluate a new restriction only if a specific risk or cost warrants it under ADR 0002.

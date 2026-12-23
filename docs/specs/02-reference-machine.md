@@ -19,7 +19,7 @@ The smallest reference machine must let a person work while a program compiles. 
 
 ## M2 · AArch64 reference configuration
 
-Use one 64-bit Arm core on [QEMU’s Arm `virt` platform](https://www.qemu.org/docs/master/system/arm/virt.html). The reference runs have a hard limit of **16 MiB of physical RAM (16,777,216 bytes), with no swap**. Keep the limit from reset through the final native rebuild. A virtual machine may demonstrate guest behavior. It does not establish the security of a consumer hypervisor.
+Use one 64-bit Arm core on [QEMU’s Arm `virt` platform](https://www.qemu.org/docs/master/system/arm/virt.html). The [P1 reference runs](#p1--two-workloads-to-demonstrate) have a hard limit of **16 MiB of physical RAM (16,777,216 bytes)**. Keep the limit from reset through the final native rebuild. A virtual machine may demonstrate guest behavior. It does not establish the security of a consumer hypervisor.
 
 | Function | Proposed first configuration | Evidence to retain |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Pin the emulator version, versioned machine model, memory map, device configurat
 
 Use the complete guest physical RAM map. Count reserved and firmware-owned RAM, additional memory banks, the boot image, resident services, live tables, stacks, caches, I/O buffers, editor and build tools. Count a shared physical page once and every extra translation structure at its real size. The host must supply no uncounted guest workspace or build steps. Explicit intermediate files on persistent storage are allowed.
 
-Report installed bytes, the portion reserved at each stage, actual peak use and outstanding guarantees separately. Enforce the admission invariant in 01. Reclaim loader memory only after its last use. Measure the handoff, first independent disk read, largest compilation and final link separately. Record temporary and persistent disk space separately from RAM.
+Report installed RAM, reservations, peak physical use, resident minima and committed maxima separately. Enforce [01 J5](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). Reclaim loader memory only after its last use. Measure handoff, the first independent disk read, pager startup if used, the largest compilation and the final link. Include the pager’s code, tables, buffers and working frames in RAM. Report swap capacity reserved, peak swap use and bytes paged in and out separately from intermediate files and persistent outputs.
 
 **Physical page count.** With the proposed 4 KiB page size, 16 MiB contains exactly 4,096 physical page frames. Reserved frames count toward that total. Verify the installed byte count across all RAM banks against the physical memory map and reject any reference run that exceeds the limit.
 
@@ -88,10 +88,16 @@ Use supported protections such as privileged access restrictions, pointer authen
 
 ## P1 · Two workloads to demonstrate
 
-Run each without swap or optional memory grants. Both must fit. A graphical desktop is outside the minimum demonstration.
+**Acceptance.** Both workloads must finish on the 16 MiB machine with every optional allocation and increase denied. A graphical desktop is outside the demonstration.
+
+Every boot must reach the first independent disk read in M4 using RAM alone. After that, [reserved swap](01-jobs-and-memory.md#enabling-reserved-swap) on the guest device may back ordinary commitments once the paging path is ready. Declare the capacity for the run and keep it fixed across both workloads and rebuilds. Start each boot with empty swap. No host workspace or live state may carry over through swap.
+
+**Required comparison.** Repeat both workloads with swap disabled on the same machine, starting with the same installation, inputs and job requests. Record the M3 figures, elapsed time and interactive response for each run. Record the first failure in each incomplete workload, including the stage, requested and approved capacities, cause and condition of any unsaved edits and last working outputs. Attempt each workload independently. A reported memory shortfall in this comparison does not disqualify a successful acceptance run. The RAM-only startup requirement applies to every run.
 
 **Interactive work.** Keep the editor and DOS prompt available during an ordinary background build. A proposed fixture is a small multi-file C utility. Save it, start compilation, make an unsaved edit, inspect the build job, run the saved version and return to the intact edit. Correct a compile error and repeat. Record input response times alongside RAM use.
 
-**Offline independence.** Disconnect the network before the first build. From the DOS prompt on a developer installation, rebuild the disk loader, boot I/O code and static libraries, HAL, kernel, required drivers and services, DOS environment, compiler, assembler, linker, native checks and image tools from local sources. Boot the result from the guest disk without replacing host files. Verify new build identities for the loader, kernel and storage driver. Make the original tools unavailable and repeat the entire build using the replacement tools. Exercise mandatory diagnostics in both compiler generations. Closing other tools to free workspace is permitted for this workload.
+**Offline independence.** Disconnect the network before the first build. From the DOS prompt on a developer installation, rebuild the disk loader, boot I/O code and static libraries, HAL, kernel, required drivers and services (including the pager if used), DOS environment, compiler, assembler, linker, native checks and image tools from local sources. Boot the result from the guest disk without replacing host files. Verify new build identities for the loader, kernel, storage driver and any active pager. Make the original tools unavailable and repeat the entire build using the replacement tools. Exercise mandatory diagnostics in both compiler generations. Closing other tools to free workspace is permitted for this workload.
 
-The bootstrap uses C23 and AArch64 assembly. [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) identifies the components that require restricted C. The userland compiler must enforce those rules when building the core. It can subsequently build richer production tools on larger machines. Later, run an Objective-C application and a Swift application separately under the reference limit, including their runtimes. Their compilers may run elsewhere. Those application tests are independent of P1.
+[06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) defines the languages and checks for each target. The HAL and microkernel use restricted C23 and AArch64 assembly. Once a required Executive service uses Objective-C23, [09 N2](09-native-tools.md#when-a-service-needs-objective-c23) requires native translation and runtime support in both builds. A local translator to C23 is permitted.
+
+Later, run an Objective-C application and a Swift application separately under the reference limit, including their runtimes. Those application tests may use cross-compilation and are independent of P1. Any source required to reproduce the base system remains subject to P1.

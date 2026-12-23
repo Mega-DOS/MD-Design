@@ -10,6 +10,10 @@ Use binary units (KiB, MiB, GiB) for memory and other sizes outside disk capacit
 
 ### Programs and authority
 
+**DOS**
+
+The whole base operating system of Mega-DOS, from the microkernel through the **Executive** to the command interpreter and everyday tools. Its aim is to give the user a working personal computer with as little machinery as the task requires.
+
 **Program unit**
 
 One linked body of code with its own data, resources and loading requirements. Its native form is a **filesystem object** with typed **streams** described by a **unit manifest**. Its single-stream representation is PE32+.
@@ -30,9 +34,13 @@ The description of an **application** that identifies its entry points, componen
 
 A unit of work with a shared **memory guarantee** and a lifetime that bounds delegated authority. A build can span several **processes** in one job.
 
+**Executive**
+
+The collection of system services that run in user space as part of the **core**. Each service has its own **grants**.
+
 **Executive job**
 
-The system **job** that hosts the modular services of the Mega-DOS Executive. Each service runs in a separate **process** with its own **grants**.
+The system **job** in which the **Executive** services share one **memory guarantee**. Each service runs in a separate **process**.
 
 **Process**
 
@@ -74,6 +82,22 @@ The arguments, initial **handles** and **job** guarantees presented to a new **p
 
 The description of a selected startup component’s permitted resources, device bindings and initial connections. The component receives its **grants** at launch.
 
+**Namespace**
+
+A set of names and **bindings** through which objects can be addressed. Each **job** captures its own view at launch, except for name tables it explicitly shares live.
+
+**Name table**
+
+A collection of **bindings** used to construct a **namespace**. An explicitly shared live table exposes later changes to participating **jobs**.
+
+**Binding**
+
+An association between a name and an **object** or a view of one in a **namespace**. Use of the target requires a live **grant**.
+
+**Object manager**
+
+The service that manages the **Executive**’s **namespace** and constructs named views for **jobs** and their **processes**. Each service manages the contents of the objects it owns.
+
 **Service endpoint**
 
 A destination for calls to a particular instance of a service. A **grant** determines which operations a caller can request there.
@@ -82,27 +106,35 @@ A destination for calls to a particular instance of a service. A **grant** deter
 
 An expressly permitted **grant** derived from another grant. Each step can narrow the rights or shorten the lifetime. Neither can increase.
 
+**Built-in DOS interpreter**
+
+The shell supplied with **DOS**. Its protected copy remains available if a chosen shell or desktop fails, and each invocation runs as an ordinary user **process**.
+
 **Machine monitor**
 
-A developer facility with unrestricted access to the running system. Ordinary read-only inspection is a separate service.
+A developer facility with unrestricted access to the running system. Ordinary **inspection** uses the read-only interface of the responsible Executive service.
 
 ### Memory
 
 **Launch minimum**
 
-The least guaranteed capacity a **job** needs to start.
+The **job**’s guaranteed resident capacity in RAM. If it uses less, all its ordinary pages stay resident.
 
 **Preferred maximum**
 
-The upper end of the range a **job** requests at launch.
+The amount of committed capacity a **job** would like at launch.
 
 **Approved maximum**
 
-The **job**’s guaranteed capacity for ordinary allocations, including its **launch minimum**. This is its **memory guarantee**.
+The negotiated commitment for ordinary allocations across all processes in the **job**, including the **launch minimum**.
 
 **Memory guarantee**
 
-A commitment of physical capacity to a **job** up to its **approved maximum**, including the portion it has yet to use.
+The **job**’s [resident minimum and committed maximum](docs/specs/01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). RAM and reserved swap back the full commitment, including unused capacity. Without swap, the entire approved maximum must fit in RAM.
+
+**Reserved swap**
+
+Space in the **VM subvolume** set aside exclusively for paging. It can back a **job**’s commitment once storage and the paging path are operational. It cannot satisfy the **launch minimum**.
 
 **Protected temporary allocation**
 
@@ -112,11 +144,51 @@ Extra capacity above a **job**’s guarantee, reserved for the lifetime of one o
 
 Storage explicitly designated for reconstructible data. Its contents may be discarded while no user is protecting them.
 
-### Filesystem objects and types
+### Objects and types
+
+**Object**
+
+An individually identifiable resource exposed by the **Executive**. The responsible service defines its lifetime and the operations it supports.
+
+**Interface**
+
+A set of related operations with defined behavior that an **object** offers to callers. The caller’s **grant** determines which of those operations it may use.
+
+**Inspection**
+
+A read-only **interface** supported by every exposed **object**. The owning service reports only facts visible through the caller’s **grant**. The DOS command [`INFO`](docs/specs/10-executive-and-dos.md#inspection-and-info) uses this interface.
+
+**Open**
+
+An **object** representing one use of a resource. For a file, independent opens have independent cursors and sharing agreements. Delegating a **handle** to an open shares that open’s cursor.
+
+**Transaction**
+
+An **object** representing a set of changes whose publication or abandonment can be decided together. Its scope and publication rights depend on the service.
+
+**Directory enumerator**
+
+An **object** that keeps a caller’s position while listing a directory view.
+
+**Namespace view**
+
+An **object** exposing a selected set of **bindings** from the Executive namespace. A view can include captured and explicitly live name tables.
+
+**Subvolume**
+
+A tree with its own root inside a native partition. Subvolumes share the partition’s storage allocator and can have independent snapshot histories.
+
+**Snapshot**
+
+A [read-only view](docs/specs/08-disk-and-recovery.md#snapshot-boundary) of one **subvolume** at a point in time. Applications that use multiple snapshots coordinate their capture and recovery.
+
+**VM subvolume**
+
+The [dedicated subvolume for paging](docs/specs/08-disk-and-recovery.md#vm-subvolume). Its storage reservations survive ordinary filesystem activity. Its page contents expire on reboot.
 
 **Filesystem object**
 
-An item with its own identity and properties. A stored object has a persistent **object ID**. It can contain **streams** and child objects at the same time.
+An **object** that the filesystem persists. It has a persistent **object ID** within its filesystem and can have **properties**, **streams** and named children.
 
 **Object ID**
 
@@ -132,7 +204,7 @@ Publication of a complete new **object revision** that preserves the **object ID
 
 **Access mode**
 
-The kinds of access an open requests for its own **handle**.
+The operations requested when creating an **open**. A delegated **grant** on that open may permit fewer operations.
 
 **Sharing mode**
 
@@ -152,11 +224,11 @@ A name in a parent **filesystem object** that refers to a stored child by its **
 
 **Property**
 
-A typed attribute of a **filesystem object**.
+A typed value describing an **object**. The value may be stored, computed or supplied by a live service.
 
 **Access method**
 
-A format-specific module that presents a typed **stream** as **properties**, **virtual streams** or child **filesystem objects**. Each access method defines which operations it supports, including any edits.
+A format-specific module that presents a typed **stream** as **properties**, **virtual streams** or child **objects**. Each access method defines which operations it supports, including any edits.
 
 **Projected property**
 
@@ -164,7 +236,7 @@ A **property** derived from a **stream** by an **access method**. Its value come
 
 **Stream**
 
-An independently accessible sequence of bytes belonging to a **filesystem object**.
+An **object** that supplies or accepts a sequence of bytes. Its **interfaces** determine whether a caller can read, write, seek or replay the stream.
 
 **Virtual stream**
 
@@ -184,11 +256,11 @@ A **filesystem object** that holds children and has no **main stream**. An empty
 
 **Directory view**
 
-An interface for listing and opening the children of a **filesystem object**. An **access method** can provide a directory view of a ZIP archive while its **main stream** still holds the archive bytes.
+An **interface** for listing and opening the children of an **object**. An **access method** can provide a directory view of a ZIP archive while its **main stream** still holds the archive bytes.
 
 **Uniform type identifier (UTI)**
 
-A stable name for the type of a **filesystem object** or **stream**. A type can conform to several more general types.
+A stable name for the type of an **object** or **stream**. A type can conform to several more general types.
 
 **Type registry**
 
@@ -202,7 +274,7 @@ The system service that flattens a native **filesystem object** into a portable 
 
 **Reference machine**
 
-The AArch64 target on which Mega-DOS must demonstrate an interactive workstation and complete offline self-hosting within 16 MiB of physical RAM (16,777,216 bytes), without swap.
+The AArch64 target on which Mega-DOS must demonstrate an interactive workstation and complete offline self-hosting within 16 MiB of physical RAM (16,777,216 bytes). [P1](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) permits **reserved swap** after storage startup and requires a comparison run with swap disabled.
 
 **Bootstrap**
 
@@ -218,7 +290,7 @@ The machine-specific part of the **bootstrap core** that controls privileged pro
 
 **Base system**
 
-The operating system together with the native tools required for the **bootstrap**, including any imported components. This defines what must be rebuilt. The tools themselves are ordinary user programs.
+The set of **DOS** components and native tools the **bootstrap** must reproduce, including imported components. This inventory includes ordinary user programs.
 
 **Core**
 
@@ -226,7 +298,15 @@ The privileged machinery of Mega-DOS and the Executive services. This includes t
 
 **Restricted C**
 
-Standard C23 with the additional requirements of [06](docs/specs/06-base-languages.md) for the **core** and explicitly selected critical user programs. The build target determines which checks apply, including to code linked from libraries.
+The C23 profile used for the HAL and microkernel. It prohibits recursion and favors straightforward preprocessing. [06](docs/specs/06-base-languages.md) separately defines which outputs require a static stack proof.
+
+**Objective-C23**
+
+The Mega-DOS name for Objective-C with C23 as its base language. The **Executive** can use it alongside C23.
+
+**Automatic reference counting (ARC)**
+
+The ownership model for local **Objective-C23** instances in the **Executive**. The compiler arranges retains and releases. Strong references keep an instance alive. The service must avoid or break strong cycles. A local reference count does not determine the lifetime or rights of other holders of an **object**.
 
 **Installation**
 

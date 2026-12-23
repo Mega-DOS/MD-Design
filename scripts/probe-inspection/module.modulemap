@@ -1,0 +1,5 @@
+// Co-authored by Mega-DOS contributors and OpenAI Codex.
+module Inspection {
+    header "Inspection.h"
+    export *
+}

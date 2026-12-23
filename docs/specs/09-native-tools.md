@@ -10,7 +10,7 @@ You save `COPY.C`, start a build with the optional restricted profile and keep e
 
 ## N1 · A build on the workstation
 
-The [02 reference machine](02-reference-machine.md#m3--physical-accounting) has **16 MiB of physical RAM and no swap** for the entire workstation. Run the native tools as user programs. Give the build a job with one [memory guarantee](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). Keep the editor outside that job. Both P1 workloads must finish when every increase and optional allocation is denied.
+The [02 reference machine](02-reference-machine.md#m3--physical-accounting) has **16 MiB of physical RAM** for the entire workstation. After storage startup, [reserved swap](01-jobs-and-memory.md#enabling-reserved-swap) can back ordinary commitments. Run the native tools as user programs. Give the build a job with one [memory guarantee](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). Keep the editor outside that job. Both P1 workloads must finish when every increase and optional allocation is denied.
 
 **Proposed first build.** Run one translation at a time. Give each process explicit grants for its inputs, outputs, diagnostics and any scratch space it needs. Grant launch and delegation separately under [04 A5](04-execution-abi.md#a5--program-launch). An input name in a build instruction confers no authority to open it. Explicit intermediate files on disk are permitted. Count their I/O buffers in RAM and report their disk space separately.
 
@@ -39,11 +39,25 @@ The compiler can exit after saving `COPY.ASM`. The assembler can then reuse the 
 
 A build must work with [plain streams](08-disk-and-recovery.md#d2--what-the-bootstrap-must-understand), without a type registry, named streams or package services. The detailed COFF records, ARM64 relocation set, archive lookup rules and ABI identification remain open.
 
+### When a service needs Objective-C23
+
+As soon as a required service uses [Objective-C23](06-base-languages.md#objective-c23-in-the-executive), both offline builds must translate the original sources. Either use an integrated front end or run a native Objective-C23-to-C23 translator before the C compiler. Both must implement the service’s ARC ownership conventions, including cleanup on error. Both paths still emit AArch64 assembly. Count translation, intermediate files, runtime libraries and any metadata generation. Rebuild those tools and runtime components on the workstation. Supplying pretranslated C from a host fails the independence test.
+
+**Dispatch experiment without ARC.** Compile [a local Readable protocol call](../../scripts/probe-readable.m) with no framework headers.
+
+```sh
+clang --target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -Oz -x objective-c -std=c23 -fobjc-runtime=gcc -S scripts/probe-readable.m -o -
+```
+
+Apple Clang 21.0.0 emitted a call to `objc_msg_lookup`, an indirect tail branch to the implementation and a registration routine referencing `__objc_exec_class`. This legacy GNU mode cannot compile ARC. The [ownership experiments](../../research/objc-runtime.md#what-arc-adds) use an ARC-capable ABI. The probe stops at assembly. It does not link a runtime, select the Mega-DOS ABI or establish the total memory cost.
+
 ## N3 · What must pass before publication
 
 Select the checks by the target’s role under [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build). Every build checks the target ABI, input formats and symbol resolution. Every build preserves the last working output on failure. The remaining call-graph and stack-proof requirements in N3 apply to **restricted builds**.
 
-For a restricted target, include imported code, runtime helpers and selected library members. An ordinary object lacking the required evidence cannot satisfy a restricted link. Rebuild it under the correct profile or fail. Record possible source calls before optimization can erase them. Include generated calls, every permitted immutable dispatch target and assembly transfers back into C.
+For a restricted target, include imported code, runtime helpers and selected library members. An ordinary object lacking the required evidence cannot satisfy a restricted link. Rebuild it under the correct profile or fail. Record possible source calls before optimization can erase them. Include generated calls, every possible indirect target and assembly transfers back into C.
+
+For a selected critical Objective-C service, preserve the possible destinations of each send through translation, along with the source location. For the probe above, accounting for the lookup routine alone misses the actual method. Include registration, lookup, target implementations, runtime helpers and cleanup. Trace each generated release through possible last-reference paths, including destruction of strong fields. A loop that calls a helper which re-enters the same destruction routine still fails C6. Reject missing evidence or any runtime change that invalidates the proof. Unselected services still need valid ABI, memory and grant checks.
 
 Suppose `copy` calls `read_block` in `IO.LIB(READ.OBJ)`. A return instruction in `read_block` is ordinary control flow. A new call from `read_block` to `copy` creates a cycle. Report `copy → read_block → copy` with the contributing object and member. An unselected member contributes no edges. A missing target description in a selected member must fail the check.
 
@@ -61,7 +75,7 @@ copy:
         ret
 ```
 
-1. **Compiler.** Describe each routine, including leaves with no outgoing calls. Record each direct source call and all allowed targets of each immutable dispatch site. Keep source locations for diagnostics. Account separately for calls introduced during code generation.
+1. **Compiler.** Describe each routine, including leaves with no outgoing calls. Record each direct source call and all allowed targets of each indirect call site. Keep source locations for diagnostics. Account separately for calls introduced during code generation.
 2. **Assembler.** Check actual direct calls and tail transfers against declared targets. Require an explicit target set for every indirect call site. Distinguish local branches and ordinary returns from calls. Hand-written routines supply the declarations, stack costs and interface information required by [06 C6](06-base-languages.md#c6--recursion-and-assembly). The assembler can check visible transfers but cannot reconstruct source calls erased by optimization.
 3. **Object and archive.** Encode the declarations as versioned data in a dedicated `.mdcall` section of each restricted `.OBJ`. Use object-local COFF symbol indexes for emitted symbols and local identifiers for functions optimized away. Mark the section `IMAGE_SCN_LNK_INFO` and `IMAGE_SCN_LNK_REMOVE`. Keep it separate from [COFF `.drectve` linker options](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#the-drectve-section-object-only). The librarian preserves each object’s records and symbol numbering together.
 4. **Linker.** Select archive members by the program’s link requirements. Resolve each index in its own object before joining calls across definitions. A diagnostic record alone must never pull another member into the program. Reject missing, malformed or unsupported records, unresolved required targets and cycles before publication. Omit `.mdcall` from the executable.
@@ -93,7 +107,7 @@ Under [06 C6](06-base-languages.md#static-stack-bounds), the linker must statica
 
 **Entry coverage.** Start at the actual entry stubs for the disk loader, kernel bootstrap, processes, threads and handlers. Check every permitted target of a shared startup stub. Identify stack switches and account for work on both sides. Report the bound for each entry and the path that determines it. Each live thread needs its own provision even when several threads share one entry.
 
-**Two independent checks.** Reject source call cycles using the records captured before optimization. A finite stack bound never authorizes recursion. This applies to the microkernel without exception and to every Executive service under the current profile. For stack sizing, use the final code, including compiler helpers, assembly, indirect calls and linker-generated routines. An inlined function’s storage is already part of its caller’s frame. A blocked client retains its stack during IPC. The service runs on a different stack and gets its own calculation.
+**Two independent checks.** Reject source call cycles using the records captured before optimization. A finite stack bound never authorizes recursion. This applies to the microkernel without exception and to Executive services selected for the current proof. For stack sizing, use the final code, including compiler helpers, assembly, indirect calls and linker-generated routines. An inlined function’s storage is already part of its caller’s frame. A blocked client retains its stack during IPC. The service runs on a different stack. Its own designation determines whether it needs a proof.
 
 **Proposed calculation for synchronous calls.** Give each routine a verified upper bound on the stack it uses during one activation, excluding callees. Include saved registers, spills, locals, alignment, outgoing arguments and temporary adjustments. Check hand-written assembly against its declared bound. Process the acyclic graph iteratively from leaves to entries, using checked arithmetic.
 
@@ -119,15 +133,15 @@ Use zero for the maximum over an empty set. Sequential calls reuse space. This s
 
 ### Explicit stack budgets
 
-Every stack in a restricted build must have an explicit, positive budget in bytes supplied as a build input. Cover privileged startup, bootstrap, kernel and separate handler stacks, Executive threads and any other explicitly selected critical programs. A shared entry stub must cover the most demanding permitted target. Every simultaneous instance needs its own allocation.
+Every stack in a restricted build must have an explicit, positive budget in bytes supplied as a build input. Cover privileged startup, bootstrap, kernel and separate handler stacks, threads of selected critical Executive services and any other explicitly selected critical programs. A shared entry stub must cover the most demanding permitted target. Every simultaneous instance needs its own allocation.
 
 **At link time.** Compare the complete proven bound to the declared budget **before page rounding**. An exact fit passes. A missing, zero or unrepresentable budget, an unknown bound or a bound above budget must fail the link and preserve the previous output. Never enlarge the budget automatically. Report the entry, limiting path, required bytes and declared budget. When a larger allocation would be needed, show the extra pages per instance.
 
 **At image creation.** Round the approved budget up to whole target pages with checked arithmetic. Reject overflow. For the initial user thread, write the size to both [04 A2 stack fields](04-execution-abi.md#initial-stack-size). For additional threads in restricted builds, generate a size constant bound to each worker entry and check that its creation site uses the matching value. Supply boot and kernel stack sizes to the code that reserves them. The [04 A5 guard page](04-execution-abi.md#stack-allocation-and-guard-pages) is outside every usable allocation.
 
-**At launch.** The Executive validates the allocation request and charges the stack. It needs neither the build records nor a runtime check on each call. A caller-supplied size conveys no authority to exceed a job’s guarantee. Ordinary user programs choose a size without a proof. The same allocation limits, guard pages and fault handling apply to them.
+**At launch.** The Executive validates the allocation request and charges the stack. It needs neither the build records nor a runtime check on each call. A caller-supplied size conveys no authority to exceed a job’s guarantee. Programs outside the proof requirement, including unselected Executive services, choose a size without a proof. The same allocation limits, guard pages and fault handling apply to them.
 
-For example, a worker has a 4,096-byte budget on a machine with 4 KiB pages. A change raises its proven requirement from 3,840 to 4,144 bytes. The link fails by 48 bytes. Raising the budget to 4,144 would cost one more physical page per worker. Four such workers would need another 16 KiB.
+For example, a worker has a 4,096-byte budget on a machine with 4 KiB pages. A change raises its proven requirement from 3,840 to 4,144 bytes. The link fails by 48 bytes. Raising the budget to 4,144 would charge one more page per worker. Four such workers would need another 16 KiB of committed capacity, all resident if those stacks must stay in RAM.
 
 ## N4 · Choosing the bootstrap compiler
 
@@ -137,18 +151,20 @@ The [TinyCC study](../../research/native-compiler.md) describes the trial and ho
 
 | Evidence | Record for each candidate |
 | --- | --- |
-| Language | C23 facilities implemented, gaps, target choices, implementation limits and required inputs blocked by each gap. Apply [ADR 0002](../adr/0002-restricted-c.md) before proposing any new source restriction. |
+| Language | C23 facilities implemented, support for any required Objective-C inputs, gaps, target choices, implementation limits and required inputs blocked by each gap. Apply [ADR 0002](../adr/0002-restricted-c.md) before proposing any new source restriction. |
 | Tools and outputs | Compiler and checker sizes, emitted code and data, linked runtime helpers, intermediate bytes written and read, and peak scratch space. |
-| Workstation | Peak physical RAM and outstanding commitments at each stage, including any overlap between processes. Record elapsed time, editor response and cancellation under load. |
+| Workstation | Peak RAM use, outstanding commitments, reserved swap, peak swap use and paging traffic at each stage, including any overlap between processes. Record elapsed time, editor response and cancellation under load. |
 | Independence | Which tools, libraries, generated inputs and checks each generation rebuilt locally. Identify every remaining dependency on an earlier generation or another machine. |
 
 ## N5 · Proving independence
 
 Run both [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate). Keep the editor and DOS prompt responsive during an ordinary build. The full system rebuild may close other programs to recover their workspace.
 
-1. On a developer installation, disconnect the network. From the DOS prompt, use the installed native tools and local sources to rebuild the disk loader, boot I/O and libraries, HAL, kernel, required drivers and services, DOS environment and every tool needed to repeat the build. Include headers, runtime support, checkers and image tooling.
-2. Boot the rebuilt disk without host intervention. Verify the running loader, kernel and storage driver identities. Make the original tools and previous intermediate outputs unavailable to the next build.
+1. On a developer installation, disconnect the network. From the DOS prompt, use the installed native tools and local sources to rebuild the disk loader, boot I/O and libraries, HAL, kernel, required drivers and services, DOS environment and every tool needed to repeat the build. Include the pager and any swap setup tools used by the run, headers, runtime support, checkers and image tooling.
+2. Boot the rebuilt disk without host intervention. Verify the running loader, kernel, storage driver and any active pager identities. Make the original tools, runtime archives and previous intermediate outputs unavailable to the next build.
 3. Use the replacement tools to perform a clean second rebuild and boot its result. Exercise the required diagnostics in both generations, including rejection of invalid core inputs and successful translation of recursive userland code. Report C23 coverage separately from success on these inputs.
+
+Repeat the interactive workload and rebuild sequence under the [P1 swap-off comparison](02-reference-machine.md#p1--two-workloads-to-demonstrate). If either runs out of memory, record where it stopped and verify that the last working outputs survived. Preserve the successful run’s results separately.
 
 Building a local image grants no distribution authority and cannot convert an installation to developer status under [03 T2](03-installation-trust.md#t2--release-and-developer-status).
 
@@ -158,7 +174,7 @@ Apply the restricted profile to the call-graph and stack-proof fixtures unless a
 
 | Case | Exercise | Required observation |
 | --- | --- | --- |
-| 09-A · N1–N2 | Build the saved command with all optional memory denied. Continue typing, inspect the job at DOS and run the result. | The command uses the saved input. The editor retains unsaved text. Report peak RAM, scratch space and input response. |
+| 09-A · N1–N2 | Build the saved command with all optional memory denied. Continue typing, inspect the job at the prompt and run the result. | The command uses the saved input. The editor retains unsaved text. Report peak RAM, scratch space and input response. |
 | 09-B · N1, N3 | Cancel the build before publication, then repeat with the checker out of workspace. | The previous executable still runs. No draft becomes visible. Derived grants expire when the job ends. |
 | 09-C · N2–N3 | Link the example with an incompatible ABI, a missing assembly target description and a cycle in separate runs. Then leave the cyclic member unselected and supply a valid definition. | Identify each failure before publication, including the path for the cycle. The valid selection links and runs without the archive present. |
 | 09-D · N3–N4 | Compile `sum_bytes` as ordinary C and in a restricted build with each candidate. Repeat at every supported optimization level. | The ordinary build accepts the source. The restricted build diagnoses the self-call even if optimization would remove it. Record an implementation gap if a candidate cannot perform the test. |
@@ -168,8 +184,11 @@ Apply the restricted profile to the call-graph and stack-proof fixtures unless a
 | 09-H · N3 | Feed the example frame sizes and calls to the checker. Then replace the two calls in `copy_entry` with one dispatch site allowing either target, keeping the frame sizes fixed. | Report 3,120 bytes via `read_block` for `copy_entry` and 2,080 via `write_block` for `flush_entry` in both runs. |
 | 09-I · N3 | Try the dynamic leaf first without a provable ceiling, then with a verified 512-byte total frame limit. Separately overflow a path sum. | The first and third links fail before publication. Identify the offending path. Report 512 bytes for the bounded leaf. |
 | 09-J · N3 | Allow two nested interrupts at the 3,120-byte peak. Each adds 256 bytes including saved state. Repeat with a separate interrupt stack, switching before saving state. Then remove the nesting limit. | The shared bound is 3,632 bytes. Separate bounds are 3,120 and 512 bytes. Unknown nesting fails the link. |
-| 09-K · N3, N5 | Understate a hand-written routine’s frame, omit a startup target and remove an Executive worker’s frame record in separate restricted builds. Repeat in both generations. | Each build fails with a diagnostic. No incomplete result replaces the working image. |
+| 09-K · N3, N5 | Understate a hand-written routine’s frame, omit a startup target and remove a selected critical Executive worker’s frame record in separate restricted builds. Repeat in both generations. | Each build fails with a diagnostic. No incomplete result replaces the working image. |
 | 09-L · N3 | Link with a 3,840-byte budget and bounds of 3,840 and 3,856 bytes. Repeat with an absent budget, zero and a value that overflows page rounding. | Only the exact fit passes. The 16-byte overrun fails even though both sizes round to 4 KiB. Failed links preserve the previous executable. |
 | 09-M · N2–N3 | Raise the example worker’s requirement to 4,144 bytes. After the failed link, explicitly raise its budget to 4,144. Leave the initial thread’s budget at 4,096. Then substitute the initial thread’s size at the worker creation site. | Report the path, 48-byte overrun and one extra page per worker. The approved rebuild emits 4,096 in both PE fields and 8,192 for the worker. The mismatched creation site fails the restricted build. |
-| 09-N · N1, N3–N5 | Build a compiler using recursive descent and ordinary allocation. With it, compile the parser as a user tool and as part of an Executive service. Repeat with the replacement compiler. | Both generations accept ordinary recursion and enforce the Executive restrictions. Record peak whole-machine usage in P1. |
+| 09-N · N1, N3–N5 | Build a recursive parser as a user tool, an ordinary Executive service and a service selected for the current proof. Repeat with the replacement compiler. | Only the selected service fails the cycle check. Both generations enforce the selection. Record peak whole-machine usage in P1. |
 | 09-O · N2–N3 | Reuse an ordinary library object with no call records in a restricted link. Then rebuild the library with the required checks. | The first link fails before publication. The second can succeed only with complete evidence for every selected member. |
+| 09-P · N2–N3, N5 | When a required service uses Objective-C23, remove generated C, binaries and metadata before each clean rebuild. Rebuild the original sources and runtime with the tools available to that generation. | Both boots run the service. The second rebuild requires no original translator, host-generated C or old runtime library. |
+| 09-Q · N2–N3 | In a selected service, account for a message lookup and omit its indirect target. Restore both implementations, then exceed the budget in one. | The incomplete link fails. With complete records, the bound includes the more expensive destination even if a test calls only the cheaper one. The overrun blocks publication. |
+| 09-R · N1, N4–N5 | Run the interactive build and two offline generations with a declared swap reservation. Repeat both workloads with swap disabled. | Record the same measurements for both configurations, including any incomplete comparison. Verify each generation rebuilt its own paging dependencies. P1 requires successful completion only in the acceptance configuration. |
