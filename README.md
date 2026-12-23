@@ -69,6 +69,13 @@ python3 -B scripts/model_rings.py
 python3 -B scripts/model-banks.py
 ```
 
+For the 16 TiB experiments, use a host filesystem supporting sparse files of that size. The first command moves the same workload to large offsets. The second models full-volume reclamation by ranges and compares two boot histories using sparse ring records.
+
+```sh
+python3 -B scripts/model-banks.py --large
+python3 -B scripts/model-large.py
+```
+
 ## Logo artwork
 
 The canonical artwork is the [horizontal logo](assets/mega-dos-logo.svg) and [square mark](assets/mega-dos-mark.svg). The [avatar SVG](assets/mega-dos-avatar.svg) adds a plum background. The [512 px PNG](assets/mega-dos-avatar.png) is for GitHub's profile picture upload.

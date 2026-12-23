@@ -184,6 +184,8 @@ Group independent asynchronous changes into bounded publications. Respect orderi
 
 Try 64 MiB allocation groups with 1 MiB slabs and 4 KiB blocks. A group has 16,384 blocks. A 2 KiB bitmap leaves **at most** 2 KiB of a 4 KiB page before headers, identities, integrity fields and other accounting. Experiment with disposable summaries of contiguous free runs per slab. For a 4 MiB write preference, find four adjoining free slabs at a suitable device offset, checking the bitmap and all holds before allocation. Ignore stale hints after moving media. Honor independent write and discard limits, including alignment across group boundaries. No minimum file size or mandatory consolidation follows from a hint. See [flash geometry](../../research/flash-allocation.md).
 
+[Hierarchical allocation (#27)](https://github.com/Mega-DOS/MD-Design/issues/27) extends the experiment through allocation regions and stops at **allocation nodes**. Try 4 GiB regions and 256 GiB nodes. The format must represent exclusive ownership of one whole node or a run of adjacent nodes compactly, without one allocation record per constituent block. A large non-CoW binary is a motivating case. Account for reserved metadata holes and keep checksum coverage independent of the allocation encoding. Defer the specialized request API.
+
 Reserve a hard minimum for worst-case bounded publication, recovery and reclamation. Admit work only if the remaining resources guarantee completion or safe recovery. Charge metadata including both copies, without a percentage ceiling. Target the larger of this minimum and 10% of allocatable capacity, revisiting the percentage for large devices.
 
 - **Normal.** Reclaim opportunistically. Consolidation is optional.

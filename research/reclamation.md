@@ -56,3 +56,20 @@ Only the first attempt starts with two valid eight-generation-old targets. A ret
 The model assumes writes become durable in order and valid copies are never subsequently lost. Highest generation wins **only under that fault model**. Losing both newest copies can leave plausible older checkpoints. The separate [generation-loss question](https://github.com/Mega-DOS/MD-Design/issues/8) remains open.
 
 **Scope.** This demonstrates termination only for the generated tree and fixed-depth directory with sufficient preallocated queue space. The tree has one queued edge per node. A graph with many parents can have more edges than nodes. Bound that frontier or persist a traversal cursor before generalizing. The prototype uses host arrays, a monotonic queue for one deletion and synthetic payloads. Verify repeated queue reuse, high fan-in, larger directories, service failure, arbitrary repair failures and the target RAM budget separately.
+
+## 16 TiB scale and generation loss
+
+Run `python3 -B scripts/model-banks.py --large` for the same 257,870-node workload at full-size offsets. The temporary sparse image had 17,592,186,044,416 logical bytes and reported 14,958,592 allocated bytes at the end of the four-bank run. Both VPBs and rings at 2, 6, 10 and 14 TiB were exercised. Each run passed 3,048 publication outcomes and 508 repair cuts. The original 1 GiB regression also passed. These runs materialize the small workload’s allocator only.
+
+Run `python3 -B scripts/model-large.py` for the complementary full-volume range model. A 16 TiB extent has 4,294,967,296 blocks. The final index fits 32 bits but the count does not. Use wide, checked arithmetic. The regular breadth-first tree lets us represent the queue by a half-open range of consecutive IDs and the decremented references by a prefix, preserving the extra owner of the final leaf. Iterate every batch and alternate cuts around the first complete checkpoint copy on successive ring cycles. Check retries against the closed-form tree frontier. This models selector capacity and checkpoint choices without writing every metadata page or injecting every possible tear.
+
+| Banks | Reserved blocks | Released blocks | Peak queued edges | Batches |
+|---|---:|---:|---:|---:|
+| 3 | 51,933,072 | 4,243,034,223 | 2,121,517,056 | 8,287,185 |
+| 4 | 69,244,090 | 4,225,723,205 | 2,112,861,511 | 8,253,374 |
+
+The four-bank reservation is 264.15 GiB. At 1,000 entries per leaf, the 4,294,968 counter pages and equally many queue pages each cost 131.07 GiB after four banks and two copies. The 65,076 + 493 + 4 selector pages cost 2.00 GiB after replication. The rest is 18 locator and checkpoint blocks. These are projected format costs, not host disk use. The counter pages use only two bytes per entry in this prototype. Compare packed counters, group-local summaries with sparse exceptions and bounded traversal before fixing the format. Splitting the same fully provisioned tables into groups alone cannot remove the cost.
+
+### Two histories for issue 8
+
+The same script writes illustrative boot phases to all sixteen ring locations in a separate temporary sparse image. Compare a reset before attempt 41 with both target slots unreadable against a completed Attempted 41 followed by loss of those same slots. The observations match byte for byte. Both report Ready 40 as the highest readable generation. One remaining Attempted copy is visible, conflicting copies are rejected, and restoring the old target bytes can also reproduce the original intact ring. This demonstrates ambiguity under loss. It does not establish authority or implement a boot policy.

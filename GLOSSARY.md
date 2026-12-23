@@ -324,6 +324,14 @@ A region whose banks take turns storing successive checkpoint copies.
 
 A region of a partition containing adjacent **slabs** managed together for local space accounting. The partition retains allocation authority.
 
+**Allocation region**
+
+A contiguous set of **allocation groups** managed together within a partition.
+
+**Allocation node**
+
+The largest unit of placement within a partition. It contains adjacent **allocation regions** and can belong wholly to one file when free of other claims.
+
 **Emergency minimum**
 
 The capacity protected from ordinary use so publication, recovery and reclamation can finish safely.

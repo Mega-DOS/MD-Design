@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""One GiB sparse image, ordered logical writes, simulated interruption.
+"""Sparse image with a fixed 1 GiB workload, ordered logical writes, simulated interruption.
 
 Co-authored by Mega-DOS contributors and OpenAI Codex.
 """
+from argparse import ArgumentParser
 from array import array
+from os import fstat
 from collections import Counter
 from struct import pack, unpack_from
 from tempfile import TemporaryFile
@@ -11,7 +13,8 @@ from zlib import crc32
 
 from model_rings import BLOCK as PAGE, DamagedPrefix, discover, pair, prefix
 
-BLOCKS = 2**30 // PAGE
+WORKLOAD = 2**30 // PAGE
+BLOCKS = WORKLOAD
 SLOTS = 1000
 FANOUT = 132
 LEAVES = 528  # 264 pages per table including slack
@@ -36,7 +39,7 @@ class Image:
         self.banks = banks
         span = banks * (LEAVES + DIRS)
         self.reserve = 18 + 2 * span
-        self.size = BLOCKS - 18 - 2 * 4 * (LEAVES + DIRS)
+        self.size = WORKLOAD - 18 - 2 * 4 * (LEAVES + DIRS)
         self.writes = Counter()
         self.probes = 0
         self.probed = set()
@@ -283,6 +286,10 @@ def run(banks, inject):
                         image.read(index, selector)
         assert image.probed == set(range(9, image.gen + 1))
         assert image.probes == 6 * image.repair_cuts == 6 * len(image.probed)
+        file.flush()
+        stats = fstat(file.fileno())
+        assert stats.st_size == BLOCKS * PAGE
+        print(f"image bytes={stats.st_size}, allocated bytes={stats.st_blocks * 512}")
         hot = max(v for k, v in image.writes.items() if k not in image.slots)
         print(f"{banks} banks, cuts={inject}: reserved={image.reserve}, "
               f"released={image.size-1}, peak at boundary={peak}, batches={rounds}, "
@@ -293,6 +300,11 @@ def run(banks, inject):
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable assertions')
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('--large', action='store_true',
+                        help='place the same tree in a sparse 16 TiB volume')
+    if parser.parse_args().large:
+        BLOCKS = (16 << 40) // PAGE
     for count in (3, 4):
         run(count, False)
         run(count, True)
