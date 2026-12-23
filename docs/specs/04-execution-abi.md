@@ -121,11 +121,15 @@ Where Mega-DOS controls the active page tables, each downward-growing stack must
 
 **Launch header `MDLP`, 48 bytes.** Offsets 16 and 24 hold the [resident minimum and approved committed maximum](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation) as two `u64` values in bytes for the entire job at launch. Check both against the admitted job. Offsets 32 and 36 hold `u32` grant and argument counts. Offset 40 holds a reserved zero `u64`. A later increase changes the live job guarantee. A launch record is a snapshot.
 
-1. Each 16-byte grant entry contains four `u32` fields in order — role, local handle, rights and flags. Initial file roles are 1 input, 2 output and 3 diagnostics. Rights bits 0 and 1 allow read and write. Flag bit 0 allows delegation. 10 assigns additional roles and type-specific rights. Reject unrecognized combinations.
+1. Each 16-byte grant entry contains four `u32` fields in order — role, local handle, rights and flags. Initial file roles are 1 input, 2 output and 3 diagnostics. Rights bits 0 and 1 allow read and write. The flags encode delegation and the interface view below. 10 assigns additional roles and type-specific rights. Reject unrecognized combinations.
 2. Each argument follows as a `u32` byte length and that many UTF-8 bytes, without embedded NUL or a terminator. Pad each argument with zeros to a multiple of four bytes. Supply no implicit arguments or environment.
-3. A handle is a nonzero 32-bit identifier resolved against the recipient’s live grants. Never reuse a retired value in the same process. Exhaustion must fail cleanly. Bound storage by the number of live grants. Treat recorded rights as descriptive. Recheck the live grant, scope and lifetime on every operation.
+3. A handle is a nonzero 32-bit identifier resolved against the recipient’s live grants. Never reuse a retired value in the same process. Exhaustion must fail cleanly. Bound storage by the number of live grants. Treat the delivered rights and view as a local description. Editing that copy cannot change the grant. Recheck the live grant, scope and lifetime on every operation.
 
-**Assembler example.** A build requests 4–10 MiB and receives 7 MiB. Give the compiler a separate handle for launching the assembler in the same job. The compiler submits two grants with the launch request, one input and one output without onward delegation. The launch service installs them directly in the child. With no text arguments the assembler receives 80 bytes. Example grant entries are `(1, 11, 1, 0)` and `(2, 12, 2, 0)`. The assembler shares the same 7 MiB commitment. It can still use 11 after compiler exit. Cancelling the job expires both grants, including any derived mappings in surviving services. The output grant in this example permits writes alone. It cannot publish an atomic draft.
+**Proposed flags layout.** Bit 0 permits delegation. Bits 1–7 must be zero. Bits 8–15 identify an agreed, versioned [IDL descriptor](10-executive-and-dos.md#local-interface-discovery) and bits 16–31 select optional interface versions in it. Reserve descriptor zero and an empty mask for grants without service interfaces. Reject unknown encodings and unrepresentable views. Never truncate a view or reinterpret it by changing the role.
+
+For the examples, descriptor 1 requires Inspectable v1. Its first four optional bits designate Readable v1, Readable v2, Seekable v1 and Writable v1 in that order. This allocation tests whether the existing word suffices. Measure the real contracts before fixing its widths.
+
+**Assembler example.** A build requests 4–10 MiB and receives 7 MiB. Give the compiler a separate handle for launching the assembler in the same job. The compiler submits two grants with the launch request, one input and one output without onward delegation. The launch service installs them directly in the child. With no text arguments the assembler receives 80 bytes. Example grant entries are `(1, 11, 1, 0x00010100)` and `(2, 12, 2, 0x00080100)`. The assembler shares the same 7 MiB commitment. It can still use 11 after compiler exit. Cancelling the job expires both grants, including any derived mappings in surviving services. The output grant in this example permits writes alone. It cannot publish an atomic draft.
 
 ## A6 · Service calls and buffer lifetime
 
@@ -135,19 +139,21 @@ A service may implement operations in C23 or Objective-C23. The [interface contr
 
 ### Shared targets
 
-**A service grant must name a shared target.** A target binds one service endpoint instance to an opaque ID for one live object. The kernel obtains the target and effective rights from the invoked grant. The caller supplies its handle and operation as before. It cannot select another target by copying an ID into the request. Keep the ID out of the A5 transfer record. Two grants to the same target can have different rights, lifetimes and delegation rules.
+**A service grant must name a shared target.** A target binds one service endpoint instance to an opaque ID for one live object. The kernel obtains the target, effective rights and immutable interface view from the invoked grant. The caller supplies its handle and operation as before. It cannot select another target by copying an ID into the request. Keep the ID out of the A5 transfer record. Two grants to the same target can have different views, rights, lifetimes and delegation rules.
 
 The service assigns an ID when issuing the first grant. In the proposed v1 layout use increasing nonzero 64-bit IDs per endpoint instance. Reject reuse and exhaustion. Delegation refers to the same target. Two independent opens of one file have different targets. A persistent file ID cannot identify an open.
 
 For an [atomic writable open](08-disk-and-recovery.md#d12--atomic-saves-by-default), return the open and its transaction as two grants to distinct targets in the same reply. Only the open can be delegable. Budget two of the four reply slots. A read-only open still needs one. No partial pair may escape on failure.
 
-**Proposed receive results.** Extend [07 K5](07-microkernel-and-hal.md#shared-target-lifetime) with kernel-supplied results outside the caller-controlled bytes. The receiving service knows the endpoint from its receive handle. Preserve SP and `x5–x30` on receive. Zero-extend 32-bit results. Call and reply keep the preservation rule below.
+**Proposed receive results.** Extend [07 K5](07-microkernel-and-hal.md#shared-target-lifetime) with kernel-supplied results outside the caller-controlled bytes. The receiving service knows the endpoint from its receive handle. Preserve SP and `x7–x30` on receive. Zero-extend 32-bit results. Call and reply keep the preservation rule below.
 
-| Receive outcome | `x0` | `x1` | `x2` | `x3` | `x4` | 336-byte record |
-| --- | --- | --- | --- | --- | --- | --- |
-| Call | 0 | Nonzero reply handle | Reply grant capacity | Target ID | Effective rights | Request and attachments |
-| Last reference | 0 | 0 | 0 | Retiring target ID | 0 | All zero |
-| Failure | Status | 0 | 0 | 0 | 0 | Unchanged |
+| Receive outcome | `x0` | `x1` | `x2` | `x3` | `x4` | `x5` | `x6` | 336-byte record |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Call | 0 | Nonzero reply handle | Reply grant capacity | Target ID | Effective rights | View | Grant identity | Request and attachments |
+| Last reference | 0 | 0 | 0 | Retiring target ID | 0 | 0 | 0 | All zero |
+| Failure | Status | 0 | 0 | 0 | 0 | 0 | 0 | Unchanged |
+
+In this proposal `x5` carries `flags & 0xffffff00` from the invoked grant. Two grants can have identical views. To bind [inspection pages](10-executive-and-dos.md#inspection-and-info) to the original grant, try a server-only opaque 64-bit identity in `x6`. Keep it stable for that grant and distinct within the endpoint instance while a stale continuation could refer to it. It confers no authority. Measure its storage separately before fixing the representation.
 
 A successful receive with no reply handle is a kernel retirement notice. It grants no authority, consumes no grant slot and takes no reply. Only the kernel can produce that result. An ordinary message containing the same bytes still arrives with a reply handle.
 
@@ -165,9 +171,9 @@ A successful receive with no reply handle is a kernel retirement notice. It gran
 
 Limit request and reply to 256 bytes each, excluding attachments. Each grant vector occupies 16 bytes per entry, at most 64 bytes in each direction. A zero length, count or capacity uses address zero. Reject overlapping output ranges and overlaps between input and output. Check ranges, snapshot inputs and reserve the caller’s requested handle capacity before delivery. Refuse unavailable capacity with 5 before the service can act.
 
-**In either direction**, the kernel resolves each source handle in the sender, validates authority and publishes all attachments together with fresh recipient-local handles. Preserve or narrow rights, scope, delegation and lifetime under [01 J2](01-jobs-and-memory.md#j2--delegation). For launch, install the request grants directly in the child. The launcher never acquires a transferable copy. The original caller receives any reply grants. [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies) defines how a service returns a new grant and how cancellation competes with publication.
+**In either direction**, the kernel resolves each source handle in the sender, validates authority and publishes all attachments together with fresh recipient-local handles. Populate each delivered A5 entry from the resulting protected grant, including at launch. Delegation keeps its descriptor and may clear optional bits. Reject the whole transfer if any entry widens the view or changes the descriptor. Preserve or narrow rights, scope, delegation and lifetime under [01 J2](01-jobs-and-memory.md#j2--delegation). For launch, install the request grants directly in the child. The launcher never acquires a transferable copy. The original caller receives any reply grants. [07 K5](07-microkernel-and-hal.md#k5--calls-delivery-and-replies) defines how a service returns a new grant and how cancellation competes with publication.
 
-**Call result.** Return status in `x0`, reply byte count in `x1` and returned grant count in `x2`. Both counts are zero on transport failure. Write only the returned entries in sender order. Preserve SP and `x3–x30`. The caller treats condition flags as unspecified. A service refusal can be a successful exchange with an error in the payload and no grants.
+**Call result.** Return status in `x0`, reply byte count in `x1` and returned grant count in `x2`. Both counts are zero on transport failure. Write only the returned entries in sender order. Preserve SP and `x3–x30`. The caller treats condition flags as unspecified. A service refusal can be a successful exchange with an error in the payload and no grants. On a valid exchange, hidden and unknown service operations give the same [service result](10-executive-and-dos.md#local-interface-discovery). Codes 2 and 4 below concern the transport operation and authority to perform it.
 
 The kernel must finish or abandon access to all caller buffers before returning. On failure after delivery, report that the operation may have taken effect. Never retry a write automatically. A queued operation needs its own copy or grant. For bulk data use a bounded shared region and check `offset ≤ size` and `length ≤ size − offset` before access. J4 in 01 governs revocation and outstanding DMA.
 
@@ -199,5 +205,6 @@ The kernel must finish or abandon access to all caller buffers before returning.
 | 04-N · A5–A6 | Deliver requests through two differently authorized grants to one target and a grant to another target on the same endpoint. Put the other ID and stronger rights in the payload. | The first two receives report the same ID with their respective rights. The third has a different ID. Request bytes cannot choose either result. |
 | 04-O · A6 | Send an empty request, receive a last-reference notice, then fail a receive. Inspect registers and the record each time. | Only the notice succeeds with a zero reply handle. It delivers the retiring ID and a zeroed record. Failure leaves the record untouched. |
 | 04-P · A6 | Request an atomic writable open with one reply slot, then two. Try to use the open to commit and to delegate the transaction. | The first request yields neither grant and retains no lock or name reservation. The second delivers both together. Only the transaction authorizes commit and it cannot be delegated. |
+| 04-Q · A5–A6 | Launch with two equal-rights grants to target 91. Repeat by request and reply. Use descriptor 1 with masks 1 and 6. Copy the second entry into ordinary request bytes on the first call. | Each delivered entry carries its own view. In the proposed ABI the receives agree in `x3` and `x4`, report 0x00010100 and 0x00060100 in `x5` respectively and distinguish the grants in `x6`. Forged bytes change none of these results. |
 
 06 defines the C types and permitted declarations. 07 specifies service receive and reply operations, blocked threads, startup recipes and teardown. 08 defines persistent formats separately. 10 assigns service operations and defines how larger launches are prepared within bounded storage.

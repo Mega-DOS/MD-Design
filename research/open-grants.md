@@ -8,13 +8,15 @@
 
 Open the same file twice. The file service assigns opaque IDs 91 and 92 within one service instance. Give the editor read and seek rights on 91. Delegate read alone to a compiler. Both calls reach the same cursor through different grants. Open 92 has its own cursor. A persistent file ID cannot distinguish these opens.
 
-A service with issuance authority binds the ID to its endpoint when it prepares a grant. The proposed receive ABI supplies the bound ID and effective rights in `x3` and `x4`. Ignore any claimed authority in the payload. [seL4 endpoint badges](https://docs.sel4.systems/Tutorials/ipc.html) illustrate kernel delivery of a label associated with the invoked capability. A shared endpoint also shares queueing and scheduling effects. Test a busy open alongside unrelated interactive reads.
+A service with issuance authority binds the ID to its endpoint when it prepares a grant. The proposed receive ABI supplies the target ID, rights and interface view in `x3` through `x5`. For inspection continuations, it tries a distinct grant identity in `x6`. Ignore any claimed authority in the payload. [seL4 endpoint badges](https://docs.sel4.systems/Tutorials/ipc.html) illustrate kernel delivery of a label associated with the invoked capability. A shared endpoint also shares queueing and scheduling effects. Test a busy open alongside unrelated interactive reads.
 
 Use an instance-specific endpoint and a 64-bit counter for this experiment. Never reuse an ID in that instance. Refuse exhaustion and reject grants for a dead instance even if its replacement uses the same number. A restarted service must receive fresh bindings under [10 E5](../docs/specs/10-executive-and-dos.md#e5--when-a-service-fails).
 
 ## Two candidate layouts
 
 The [C model](../scripts/measure-open-grants.c) uses ordinary AArch64 layout. Both designs keep the process-local handle, rights, flags, job and parent grant index as five 32-bit fields. The enclosing handle table identifies the process. A grant can name only one open in this model.
+
+The [view experiment](../scripts/probe-inspection/README.md#grant-views) uses the flags word for a descriptor and mask. These sizes exclude any additional state needed to distinguish grant identities, prevent reuse and hold inspection continuations.
 
 | Kernel storage | Direct | Shared |
 | --- | --- | --- |

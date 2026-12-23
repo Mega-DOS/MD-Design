@@ -37,7 +37,7 @@ The separate [C experiment](discovery.c) compares three ways to discover four op
 | 1 | One extra request for all four | 8,192 | 47.327 ms |
 | 2 | Include the mask in the open reply | 4,096 | 22.861 ms |
 
-This measures the cost of extra synchronous exchanges on one host. It does not count context switches, perform file I/O, transfer grants, measure a network or predict Mega-DOS timings. All modes return the same information. Descriptor storage is a separate design choice.
+This measures the cost of extra synchronous exchanges on one host. It does not count context switches, perform file I/O, transfer grants, measure a network or predict Mega-DOS timings. All modes return the same information. Descriptor storage is a separate design choice. The fixture puts the mask in reply bytes to measure exchange counts. [04 A5](../../docs/specs/04-execution-abi.md#launch-record) carries the view in the protected grant and delivers a copy in the attachment.
 
 Run from this directory with assertions enabled. Each row gives the mode, exchange count and elapsed milliseconds. Sorting the nine rows within each mode puts its median fifth.
 
@@ -47,4 +47,22 @@ out=$(mktemp -d)
 clang -std=c23 -O2 -Wall -Wextra -Werror discovery.c -o "$out/discovery"
 "$out/discovery" > "$out/results"
 LC_ALL=C sort -k1,1n -k3,3n "$out/results"
+```
+
+## Grant views
+
+The [C model](views.c) gives two grants to open 91 identical rights and different [interface views](../../docs/specs/10-executive-and-dos.md#local-interface-discovery). A raw seek carrying a copied mask gets `unsupported` through the narrow grant and `denied` through the broader one. Even with the seek right, a hidden seek stays unsupported. Only a visible, permitted seek with valid arguments moves the cursor.
+
+The model checks 4,096 combinations of three optional versions and three rights across a delegation. It also checks both issuance orders, private and unknown operations, filtered pages, revocation, endpoint replacement and a continuation replay through a grant with identical rights and view.
+
+The freestanding compile checks the proposed 24-byte grant, 16-byte attachment and 336-byte receive record. The host supplies identity and liveness separately. These sizes exclude that state. The experiment exercises no kernel, IDL compiler, guest or network transport.
+
+Run from this directory with assertions enabled.
+
+```sh
+set -eu
+out=$(mktemp -d)
+clang --target=aarch64-none-elf -mcpu=cortex-a53 -ffreestanding -std=c23 -Wall -Wextra -Werror -fsyntax-only views.c
+clang -std=c23 -O2 -Wall -Wextra -Werror views.c -o "$out/views"
+"$out/views"
 ```

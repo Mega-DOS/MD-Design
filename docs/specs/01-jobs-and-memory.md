@@ -24,9 +24,9 @@ For example, a build gives the compiler permission to read project sources and h
 
 ### J2 · Delegation
 
-A grant must identify a resource, its scope, the permitted operations, whether it can be delegated and the job that bounds its lifetime. The representation belongs to 04.
+A grant must identify a resource, its scope, the permitted operations, whether it can be delegated and the job that bounds its lifetime. A service grant also fixes the [interface view](10-executive-and-dos.md#local-interface-discovery) available through that grant. The representation belongs to 04.
 
-- Delegation requires explicit permission. A derived grant must preserve or narrow scope and rights, including further delegation.
+- Delegation requires explicit permission. A derived grant must preserve or narrow its parent’s scope, interface view and rights, including permission to delegate again.
 - A delegated grant survives its sender’s exit while the enclosing job remains active. Passing it through a longer-lived process must never extend it beyond any ancestor’s lifetime.
 - A service must distinguish independent grants to the same resource. Revoking one chain must leave unrelated authority intact.
 - An atomic writable [open and its transaction](08-disk-and-recovery.md#d12--atomic-saves-by-default) have separate grants. Only the open can be shared, subject to its delegation permission. The transaction has one nondelegable grant. A surviving delegate still needs a live grant for every operation.
@@ -129,6 +129,7 @@ Record requested and approved capacities, use, residency, swap reserved, grant l
 | 01-H · J5–J7 | Run the 4–10 MiB example with 7 MiB remaining commitment, then with 3 MiB of added swap backing. Separately leave only 3 MiB available for residency and ample swap. | Approve 7 and 10 MiB respectively. Refuse the third launch. In the second run, leave no capacity for further commitments and exercise the full grant. At least 4 MiB stays resident when fully used. |
 | 01-I · J4–J7 | Deny an optional increase, then exhaust the commitment and require one more page with no backing available. Keep a separate editor running. | The refusal leaves the app running. The required allocation failure stops the requesting process without allocating. The editor retains its unsaved work and the failure is reported. |
 | 01-J · J2–J4 | Delegate read access to an atomic open. Attempt to delegate the transaction. End the owner process, then the enclosing job. Repeat with the helper exiting first. | Transaction delegation fails. A permitted reader of an existing file survives owner exit under D12 and loses access at job end. Helper exit alone leaves the owner’s transaction intact. |
+| 01-K · J2 | Delegate a stream twice. Hide seeking at the first step while keeping the same rights. Try to restore it or substitute a different read version at the next step. | Both attempts fail. The original holder keeps its view. A further delegation preserving the narrower view succeeds within the original lifetime. |
 
 ## Boundaries for later specifications
 

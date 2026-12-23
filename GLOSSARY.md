@@ -68,7 +68,7 @@ Authority to perform specific operations on a resource. A resource name alone ca
 
 **Grant**
 
-An assignment of a **capability** to a recipient with a scope, rights and lifetime.
+An assignment of a **capability** to a recipient with a scope, rights and lifetime. A service grant also carries an immutable **interface view**.
 
 **Handle**
 
@@ -104,11 +104,11 @@ A destination for calls to a particular instance of a service. A **grant** deter
 
 **Shared target**
 
-The [kernel binding](docs/specs/04-execution-abi.md#shared-targets) between one **service endpoint** instance and the service’s opaque ID for a live object. Different **grants** can refer to the same target with different rights. After the last reference ends, the kernel reuses the target record to notify the service.
+The [kernel binding](docs/specs/04-execution-abi.md#shared-targets) between one **service endpoint** instance and the service’s opaque ID for a live object. Different **grants** can refer to the same target with different rights or **interface views**. After the last reference ends, the kernel reuses the target record to notify the service.
 
 **Delegation**
 
-An expressly permitted **grant** derived from another grant. Each step can narrow the rights or shorten the lifetime. Neither can increase.
+An expressly permitted **grant** derived from another grant. Each step can narrow the **interface view**, reduce rights or shorten the lifetime. None can increase.
 
 **Built-in DOS interpreter**
 
@@ -161,6 +161,10 @@ A set of related operations with defined behavior that an **object** offers to c
 **Interface definition language (IDL)**
 
 The language used to describe [Executive service interfaces](docs/specs/10-executive-and-dos.md#interface-definition-language) independently of the languages used by clients and services. An interface compiler generates the code that sends and receives calls.
+
+**Interface view**
+
+The set of **interfaces** and versions a service **grant** exposes for discovery and invocation. A caller can invoke an operation only through a visible interface version and with the required rights.
 
 **Inspection**
 
