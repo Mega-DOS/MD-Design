@@ -2,6 +2,8 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
+The two-copy placement below documents the first prototype. [D14](../docs/specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) now uses three VPBs and [three copies per checkpoint](triple-checkpoints.md) in the same sixteen slots.
+
 **Planning research for [08 · Disk and recovery](../docs/specs/08-disk-and-recovery.md).** A Mega-DOS reader could identify a native volume from a small header at byte zero of its partition. The reader needs a known location before it can learn the filesystem block size. The rest of the metadata can move.
 
 ## Which zero?

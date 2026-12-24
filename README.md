@@ -61,7 +61,17 @@ Third-party materials retain their own licenses and attribution notices.
 
 ## Storage experiments
 
-See the [reclamation results](research/reclamation.md), [volume entry points](research/filesystem-entry-points.md) and [flash placement research](research/flash-allocation.md). Run the small ownership model, placement checks and integrated sparse 1 GiB simulation with Python 3. The scripts use the [MIT License](scripts/LICENSE).
+The [disk draft](docs/specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) uses [three checkpoint copies](research/triple-checkpoints.md), [selective metadata replication](research/metadata-redundancy.md), [background scrubbing and adaptive reclamation](research/selective-scrubbing.md). See the [flash fault assessment](research/flash-replica-risk.md) for what one device can lose. Run these Python 3 host models from the repository root. The scripts use the [MIT License](scripts/LICENSE).
+
+Compare the original two-copy checkpoint design with the current proposal on sparse 1 GiB images. The scrub model also projects write counts through 8 TiB.
+
+```sh
+python3 -B scripts/model-ring-faults.py
+python3 -B scripts/model-triples.py
+python3 -B scripts/model-scrub.py
+```
+
+The earlier [reclamation](research/reclamation.md), [volume discovery](research/filesystem-entry-points.md) and [flash placement](research/flash-allocation.md) experiments explain the original ownership and layout choices.
 
 ```sh
 python3 -B scripts/model-reclamation.py
@@ -69,11 +79,14 @@ python3 -B scripts/model_rings.py
 python3 -B scripts/model-banks.py
 ```
 
-For the 16 TiB experiments, use a host filesystem supporting sparse files of that size. The first command moves the same workload to large offsets. The second models full-volume reclamation by ranges and compares two boot histories using sparse ring records.
+These commands require a host filesystem supporting 16 TiB sparse files. The sparse runs move the small workload to large offsets. The large and metadata models also calculate full-image reclamation by ranges.
 
 ```sh
 python3 -B scripts/model-banks.py --large
 python3 -B scripts/model-large.py
+python3 -B scripts/model-ring-faults.py --large
+python3 -B scripts/model-triples.py --large
+python3 -B scripts/model-metadata.py
 ```
 
 ## Logo artwork

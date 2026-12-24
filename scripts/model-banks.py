@@ -33,6 +33,8 @@ def valid(raw):
 
 
 class Image:
+    targets = staticmethod(pair)
+
     def __init__(self, file, banks):
         self.file = file
         file.truncate(BLOCKS * PAGE)
@@ -45,14 +47,17 @@ class Image:
         self.probed = set()
         self.repair_cuts = 0
         self.vpb = prefix(512, BLOCKS * PAGE // 512, span).ljust(PAGE, b'\0')
-        for block in (0, BLOCKS - 1):
+        for block in self.header_locations():
             self.put(block, self.vpb)
         self.locate()
+
+    def header_locations(self):
+        return (0, BLOCKS - 1)
 
     def locate(self):
         copies = set()
         prefixes = set()
-        for block in (0, BLOCKS - 1):
+        for block in self.header_locations():
             try:
                 raw = self.get(block)[:512]
                 copies.add(discover(raw, BLOCKS * PAGE))
@@ -75,22 +80,30 @@ class Image:
         self.file.seek(block * PAGE)
         return self.file.read(PAGE)
 
+    def decode_checkpoint(self, block, raw, choices):
+        if not valid(raw):
+            return 0
+        tag, gen = unpack_from('<II', raw)
+        if not gen or tag != 0xffffffff or block not in self.targets(self.bases, gen):
+            raise ValueError("misplaced checkpoint")
+        if choices.setdefault(gen, raw) != raw:
+            raise ValueError("conflicting checkpoint copies")
+        return gen
+
+    @staticmethod
+    def newest(generations):
+        gen = max(generations, default=0)
+        if not gen or (gen > 1 and gen-1 not in generations):
+            raise ValueError("missing checkpoint or predecessor")
+        return gen
+
     def select(self):
-        # Ordered cuts only. No claim about subsequent loss of both newest copies.
+        # Ordered cuts only. No claim about subsequent loss of all newest copies.
         self.locate()
         choices = {}
         for block in self.slots:
-            raw = self.get(block)
-            if not valid(raw):
-                continue
-            tag, gen = unpack_from('<II', raw)
-            if tag != 0xffffffff or block not in pair(self.bases, gen):
-                raise ValueError("misplaced checkpoint")
-            if choices.setdefault(gen, raw) != raw:
-                raise ValueError("conflicting checkpoint copies")
-        gen = max(choices)
-        if gen > 1 and gen-1 not in choices:
-            raise ValueError("missing predecessor")
+            self.decode_checkpoint(block, self.get(block), choices)
+        gen = self.newest(choices)
         return gen, choices[gen]
 
     def mount(self):
@@ -104,18 +117,26 @@ class Image:
             data = self.read(LEAVES + i, token)
             self.selectors.extend(unpack_from('<132I', data))
         self.dirty = set()
-        for block in pair(self.bases, gen):
+        for block in self.targets(self.bases, gen):
             if self.get(block) != raw:
                 self.writes[block] += 1
                 self.put(block, raw)
 
+    def replica_blocks(self, index, bank):
+        return tuple(base + index * self.banks + bank for base in self.tables)
+
+    def checkpoint_data(self):
+        return pack('<6I', self.head, self.tail, *self.roots)
+
+    encode_page = staticmethod(encode)
+
     def read(self, index, token):
         version, bank = divmod(token, self.banks)
-        for base in self.tables:
-            raw = self.get(base + index * self.banks + bank)
+        for block in self.replica_blocks(index, bank):
+            raw = self.get(block)
             if valid(raw) and unpack_from('<II', raw) == (index, version):
                 return raw[8:-4]
-        raise ValueError("lost both page copies")
+        raise ValueError("lost all page copies")
 
     def page(self, index):
         if index not in self.cache:
@@ -151,9 +172,9 @@ class Image:
         self.update(LEAVES//2 + self.tail//SLOTS, self.tail%SLOTS, node)
         self.tail += 1
 
-    def batch(self):
+    def batch(self, limit=None):
         # Each entry owns an edge. Children enter the FIFO only on final release.
-        for _ in range(min(BATCH, self.tail - self.head)):
+        for _ in range(min(BATCH if limit is None else limit, self.tail - self.head)):
             node = self.page(LEAVES//2 + self.head//SLOTS)[self.head%SLOTS]
             assert node == self.head
             self.head += 1
@@ -169,7 +190,7 @@ class Image:
     def probe_wrap(self, gen, cp):
         # Branch from the actual pre-publication image. Restore both target
         # banks after each branch. Exclude probe writes from workload counters.
-        targets = pair(self.bases, gen)
+        targets = self.targets(self.bases, gen)
         old = [self.get(b) for b in targets]
         assert all(valid(r) and unpack_from('<I', r, 4)[0] == gen-8 for r in old)
         previous = [self.get(b) for b in pair(self.bases, gen-1)]
@@ -206,9 +227,9 @@ class Image:
             # Over two retained generations, a changed page can only have
             # its current and immediately preceding bank protected.
             bank = (old % self.banks + 1) % self.banks
-            raw = encode(index, gen, data)
-            for base in self.tables:
-                ops.append((base + index * self.banks + bank, raw))
+            raw = self.encode_page(index, gen, data)
+            for block in self.replica_blocks(index, bank):
+                ops.append((block, raw))
             return gen * self.banks + bank
 
         for i in sorted(self.dirty):
@@ -216,10 +237,12 @@ class Image:
         for d in sorted({i // FANOUT for i in self.dirty}):
             row = self.selectors[d*FANOUT:(d+1)*FANOUT]
             self.roots[d] = stage(LEAVES+d, self.roots[d], pack('<132I', *row))
-        cp = encode(0xffffffff, gen, pack('<6I', self.head, self.tail, *self.roots))
-        ops.extend((b, cp) for b in pair(self.bases, gen))
+        cp = encode(0xffffffff, gen, self.checkpoint_data())
+        first_checkpoint = len(ops)
+        targets = self.targets(self.bases, gen)
+        ops.extend((b, cp) for b in targets)
         for n, (block, raw) in enumerate(ops):
-            if n == len(ops)-2 and gen > 8 and gen not in self.probed:
+            if len(targets) == 2 and n == first_checkpoint and gen > 8 and gen not in self.probed:
                 self.probed.add(gen)
                 self.probe_wrap(gen, cp)
             self.writes[block] += 1
@@ -231,7 +254,7 @@ class Image:
         if cut is None:
             assert self.gen == gen
         else:
-            assert self.gen == gen - (cut % len(ops) < len(ops)-1)
+            assert self.gen == gen - (cut % len(ops) <= first_checkpoint)
 
 
 def run(banks, inject):

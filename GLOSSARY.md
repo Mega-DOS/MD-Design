@@ -332,6 +332,10 @@ A contiguous set of **allocation groups** managed together within a partition.
 
 The largest unit of placement within a partition. It contains adjacent **allocation regions** and can belong wholly to one file when free of other claims.
 
+**Scrub**
+
+A background check of stored contents and their replicas against the versions the filesystem expects. Where a verified copy survives, a scrub can repair a damaged replica.
+
 **Emergency minimum**
 
 The capacity protected from ordinary use so publication, recovery and reclamation can finish safely.

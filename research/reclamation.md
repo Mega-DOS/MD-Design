@@ -2,6 +2,8 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
+The two-copy layouts below are the original comparison cases. See the [three-copy checkpoint experiment](triple-checkpoints.md) and [adaptive reclamation results](selective-scrubbing.md#adaptive-batching) for the current proposal.
+
 Run `python3 scripts/model-reclamation.py` from MD-Design. This is a host model for [#7](https://github.com/Mega-DOS/MD-Design/issues/7). No guest or device measurements.
 
 Two groups of four logical blocks start full. Root 0 owns 2 and 3. Snapshot root 1 owns 2 and 4. Node 2 owns 5, and 4 owns 6 and 7. Each checkpoint embeds the small pending queue and two page selectors. Each allocator page has four fixed banks of two copies. Ordinary blocks never pay for bank rotation.
@@ -73,3 +75,32 @@ The four-bank reservation is 264.15 GiB. At 1,000 entries per leaf, the 4,294,96
 ### Two histories for issue 8
 
 The same script writes illustrative boot phases to all sixteen ring locations in a separate temporary sparse image. Compare a reset before attempt 41 with both target slots unreadable against a completed Attempted 41 followed by loss of those same slots. The observations match byte for byte. Both report Ready 40 as the highest readable generation. One remaining Attempted copy is visible, conflicting copies are rejected, and restoring the old target bytes can also reproduce the original intact ring. This demonstrates ambiguity under loss. It does not establish authority or implement a boot policy.
+
+## Combined damage at ring reuse
+
+Run [model-ring-faults.py](../scripts/model-ring-faults.py) with `python3 -B scripts/model-ring-faults.py` and again with `--large`. The same allocator workload runs at 1 GiB and 16 TiB sparse offsets. Each run exercises the actual ordered-cut selector on generations 41–48, covering all eight target pairs. The experiment branches after staging the new allocator pages. It never relies on installation semantics.
+
+At each generation, stop before the first checkpoint write, tear the first, finish only the first, tear the second, or complete both and acknowledge. For each stage test no further damage, all 16 single locations and all 120 distinct pairs. Each damaged bank either reads as zero (E) or returns its previous valid occupant (S). This gives 8 × 5 × (1 + 32 + 480) = 20,520 cases at each size. Each branch starts independently. Counts are test cases, not probabilities or distinct byte patterns.
+
+A rewind selects a generation older than the last acknowledged publication. Losing an unacknowledged first copy alone does not meet this definition. The baseline selector was designed for ordered cuts only. Test three additional read-only checks against its selections before repair.
+
+- **Partner** requires the second bank due for the next write to still hold the expected old occupant.
+- **Sequence** checks all 16 locations against intact or interrupted ordered publication from a healthy full ring. A torn first bank is allowed.
+- **Both** requires both next targets to retain their expected old occupants. This deliberately rejects an ordinary torn first write.
+
+| Later faults | Cases | Baseline refusals | Baseline rewinds | Partner missed | Sequence missed | Both missed |
+|---|---:|---:|---:|---:|---:|---:|
+| None | 40 | 0 | 0 | 0 | 0 | 0 |
+| E | 640 | 0 | 0 | 0 | 0 | 0 |
+| S | 640 | 0 | 0 | 0 | 0 | 0 |
+| EE | 4,800 | 40 | 24 | 0 | 0 | 0 |
+| ES or SE | 9,600 | 80 | 48 | 24 | 16 | 0 |
+| SS | 4,800 | 40 | 24 | 24 | 16 | 24 |
+
+Results matched at both sizes. In the single-erasure cases, partner stopped 48 selections, sequence 576 and both 208. Among the 40 ordered-only cases, both stopped eight ordinary first-write tears. A stop here means declining automatic selection. A non-rewinding selection alone does not prove a healthy filesystem.
+
+**Concrete replay.** Tear the first write three times. Complete it and interrupt two repairs of its partner. Removing the sole intact copy at this point loses the unacknowledged successor. With that copy present, the model repairs and mounts 41. After successful publication, losing both copies makes the baseline mount 40 with a readable allocation tree. The FIFO head falls from 15,359 to 14,847. No subsequent reuse or corruption of file data is assumed.
+
+**Indistinguishable histories.** Replacing just the two 41 banks with their prior generation 33 bytes reproduces the entire pre-publication ring. Staged allocator pages can already exist in either history. Even a single stale second copy plus damage to the first can reproduce a first-write tear. The script compares all 16 blocks in these examples. Checksums and sequence checks cannot prove freshness when the observations match. Keep uncertain selection separate from permission to write or repair.
+
+This is a bounded host experiment. It does not enumerate arbitrary write reordering, damage to descendants, firmware behavior or unlimited fault sequences. It does not change the existing selector.
