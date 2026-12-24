@@ -8,6 +8,8 @@ A developer saves a source file after preparing an OS update. The new system fai
 
 **Must** identifies a requirement. D4–D6 describe how the Executive presents stored bytes to applications. D7–D9 propose a layout to test. D10–D11 separate local object identity, revision history and document tracking. D12–D14 cover saving, sharing and integrity. The exact interface and physical encoding remain open for discussion.
 
+**Stage boundary.** D1 and D2 describe a native installation. The [Stage 0 writable workspace](https://github.com/Mega-DOS/MD-Design/issues/34) may use an early filesystem driver. Compare a small native subset and alternatives such as exFAT before choosing. Keep the workspace distinct from the EFI System Partition. Define what a completed write, interrupted replacement and reopen mean on that format. Never infer native transaction or snapshot guarantees from the ability to read and write a file.
+
 ## D1 · What moves together
 
 Give system software, machine-wide state and user data separate partitions. Checkpoint each partition independently. [Snapshots](#snapshot-boundary) capture individual subvolumes. The boot record selects the system snapshot and compatible state checkpoint together under [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial).
@@ -75,7 +77,7 @@ The physical design still needs to specify storage ordering and flush requiremen
 
 ## D4 · Projecting properties from typed streams
 
-**Scope.** D4–D5 describe optional access methods for [richer applications](../future-goals.md#from-the-text-workstation-to-the-desktop). Read, write and copy plain files on the bootstrap system and Stage 1 with those methods absent. If a method is present, the same grants, locks and publication rules apply.
+**Scope.** D4–D5 describe optional access methods for [richer applications](../future-goals.md#from-the-text-workstation-to-the-desktop). Read, write and copy plain files during the bootstrap and on Stage 1 with those methods absent. If a method is present, the same grants, locks and publication rules apply.
 
 The [Executive object model](10-executive-and-dos.md#what-is-an-object) applies to stored and live objects alike. The filesystem adds persistence. It records the directory entries, properties, streams and identities that survive a restart. A projected ZIP member can be an object in its own right without a separate record on disk. The layout in D7 and the revision rules in D10 apply to stored objects.
 

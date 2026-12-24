@@ -10,6 +10,10 @@ Mega-DOS targets C23 and admits Objective-C23 in the Executive. A compiler may t
 
 ## C1 · What the bootstrap must build
 
+**Language availability.** In Stage 0 implement the C23 features needed to write the HAL, microkernel and native tools well. Add features as real sources require them. Bootstrap each addition with sources the installed tools can already translate. An unimplemented feature is a development gap under [ADR 0002](../adr/0002-restricted-c.md). Record it separately from deliberate restrictions.
+
+Stage 1 targets the full C23 and Objective-C23 languages. Supply the translator or front end, ARC and the runtime support needed to exercise them. Test language coverage separately from the ability to compile the current sources. The extent of the hosted libraries and frameworks is a separate decision. [ADR 0004](../adr/0004-executive-languages.md) permits the Executive to use either language.
+
 Use restricted C23 for the HAL and microkernel, with x86-64 assembly where needed. Keep privileged preprocessing simple. Prefer typed constants and functions over macros that hide control flow or evaluate arguments repeatedly. Full C23 preprocessing is available. Direct and indirect recursion are forbidden in privileged code, even if a depth limit appears obvious.
 
 The bootstrap core starts the first isolated services and stays resident as the microkernel. Keep only the mechanisms that require independence from user processes under [07 K1](07-microkernel-and-hal.md#k1--what-stays-in-the-kernel). The bootstrap system’s editors and build tools run as ordinary programs. The kernel can reclaim retired loader storage under A3.
@@ -23,9 +27,9 @@ The bootstrap core starts the first isolated services and stays resident as the 
 | Selected critical user programs | The build may require the same proof and budgets for a specific program. |
 | Ordinary user programs | The compiler, translator, assembler, librarian, linker, checkers, build driver and image tools run here by default. Recursion, callbacks and heap allocation are available. No static proof is required. |
 
-A **restricted build** in 04, 06 and 09 is an output requiring a C6 proof. An Executive service can be a restricted build in either language. Apply its checks to all linked code, including imported libraries, runtime helpers and selected archive members. Declare critical targets in the build inputs. Failure to prove a bound must never silently change that designation. The roster of critical services is open.
+A **restricted build** in 04, 06 and 09 is an output requiring a C6 proof. An Executive service can be a restricted build in either language. Apply its checks to all linked code, including imported libraries, runtime helpers and selected archive members. Declare critical targets in the build inputs. Failure to prove a bound must never silently change that designation. Designate a user-space component critical when its failure could compromise isolation, corrupt persistent data or prevent safe containment or recovery from another failure. Apply this test to each component, including drivers. Record the roster and its entry points for each stage.
 
-The native tools must rebuild the entire base system. Both native and richer production tools must enforce the required checks for each target. For ordinary userland, impose a coding restriction for memory use only after a reproducible failure of the [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate) identifies the cause. Prefer a local fix. The 128 MiB physical limit, job accounting, protection and safe failure requirements still apply.
+At Stage 1 the native tools must rebuild the entire base system. Both native and richer production tools must enforce the required checks for each target. For ordinary userland, impose a coding restriction for memory use only after a reproducible failure of the [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate) identifies the cause. Prefer a local fix. The 128 MiB physical limit, job accounting, protection and safe failure requirements still apply.
 
 ## C2 · C23 by default
 
@@ -235,7 +239,7 @@ Both offline generations must enforce every check applicable to the output. A us
 
 [09 N4](09-native-tools.md#n4--choosing-the-bootstrap-compiler) compares a TinyCC adaptation and a new compiler against the same sources and diagnostics. Measure compiler and checker sizes, peak live RAM during compilation and linking, emitted code and data sizes, runtime helpers and changes needed to compile their own sources.
 
-Report C23 coverage separately from the two offline rebuilds. A successful rebuild establishes self-hosting for those inputs. Record any missing standard behavior as implementation work. If a missing facility prevents a required build or check, that build fails. Neither a compiler limitation nor the order of implementation creates a new restriction.
+Report C23 and Objective-C23 coverage separately from the two Stage 1 offline rebuilds. A successful rebuild establishes self-hosting for those inputs. Record any missing standard behavior as implementation work. If a missing facility prevents a required build or check, that build fails. Neither a compiler limitation nor the order of implementation creates a new restriction.
 
 **Reproducing the arithmetic test.** For each type combination in 06-L, start with four operand pairs. Use the maximum of each type, the left minimum with the right maximum, one with negative one (positive one for an unsigned right operand), and the left minimum with zero. This gives 12,000 cases. Compute the exact mathematical result independently, test it against the destination range and compare the low destination bits even on overflow.
 

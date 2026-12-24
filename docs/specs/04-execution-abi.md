@@ -43,7 +43,7 @@ For example, the linker can resolve a call from `COPY.OBJ` to a routine in `IO.L
 
 **Minimum for self-hosting.** The only file types the base system needs to understand are executable units and text files. Basic properties are optional. The proposed first implementation stores each linked unit directly as a PE32+ stream and uses plain text for sources, headers and build instructions. The filesystem handles `.OBJ` and `.LIB` as ordinary byte streams. Only the build tools interpret their contents.
 
-Both offline builds must work without extended properties, a type registry, ZIP, a general serialization service or a filesystem that can split a unit into named streams. The native toolchain must rebuild its own tools and produce every executable required for the next boot, including the platform loader.
+At Stage 0 the tools can exchange the same byte streams through memory or files and need only the formats their own build uses. Both Stage 1 offline builds must work without extended properties, a type registry, ZIP, a general serialization service or a filesystem that can split a unit into named streams. At Stage 1 the native toolchain must also produce every executable required for the next boot, including the platform loader.
 
 **Proposed x86-64 loader.** Derive one bounded description of the image from the PE headers and section table. Later, a native unit manifest can supply that same description directly. The same validation and mapping rules apply to both forms.
 
@@ -128,6 +128,8 @@ Where Mega-DOS controls the active page tables, each downward-growing stack must
 1. Each 16-byte grant entry contains four `u32` fields in order — role, local handle, rights and flags. Initial file roles are 1 input, 2 output and 3 diagnostics. Rights bits 0 and 1 allow read and write. The flags encode delegation and the interface view below. 10 assigns additional roles and type-specific rights. Reject unrecognized combinations.
 2. Each argument follows as a `u32` byte length and that many UTF-8 bytes, without embedded NUL or a terminator. Pad each argument with zeros to a multiple of four bytes. Supply no implicit arguments or environment.
 3. A handle is a nonzero 32-bit identifier resolved against the recipient’s live grants. Never reuse a retired value in the same process. Exhaustion must fail cleanly. Bound storage by the number of live grants. Treat the delivered rights and view as a local description. Editing that copy cannot change the grant. Recheck the live grant, scope and lifetime on every operation.
+
+**Stage 0 design question.** The launch roles above identify purposes. A handle names a grant. Decide separately how the C runtime exposes [file descriptors and standard streams](https://github.com/Mega-DOS/MD-Design/issues/32), including absent or shared streams. A role number does not assign a descriptor or a handle value. Specify [pipe behavior](https://github.com/Mega-DOS/MD-Design/issues/33) in the same design pass even if the first tools use bounded buffers or files.
 
 **Proposed flags layout.** Bit 0 permits delegation. Bits 1–7 must be zero. Bits 8–15 identify an agreed, versioned [IDL descriptor](10-executive-and-dos.md#local-interface-discovery) and bits 16–31 select optional interface versions in it. Reserve descriptor zero and an empty mask for grants without service interfaces. Reject unknown encodings and unrepresentable views. Never truncate a view or reinterpret it by changing the role.
 

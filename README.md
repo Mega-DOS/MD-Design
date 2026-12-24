@@ -6,19 +6,22 @@ Design documentation for Mega-DOS.
 
 ## What we are building
 
-| Goal | What counts |
+| Stage | What counts |
 | --- | --- |
-| [Immediate development](docs/first-run-review.md#what-counts-as-a-first-run) | Make the first native read work on the 128 MiB x86-64 machine, reach a working DOS prompt, then prove interactive use and two offline rebuilds under P1. |
-| [Stage 1](docs/specs/02-reference-machine.md#from-the-bootstrap-system-to-stage-1) | Keep the self-hosting system useful on its own. Edit, build and run programs in a small text workstation. |
-| [Future desktop](docs/future-goals.md) | Assemble an optional graphical environment from Stage 1 and test it separately. |
+| [0 · Self-hosting tools](docs/first-run-review.md#what-counts-as-a-first-run) | Use a serial monitor on the HAL and microkernel. Read and write files. Build and run a replacement C compiler, assembler and linker that can rebuild themselves. |
+| [1 · Self-hosting DOS](docs/specs/02-reference-machine.md#from-the-bootstrap-system-to-stage-1) | Work at a protected prompt, edit, build and run programs. Rebuild and boot the whole base system twice offline. Continue development here without Stage 0. |
+| [2 · Complete text system](docs/future-goals.md#stage-2--complete-text-system) | Improve the shell and utilities. Add the installer, object browsers and a reusable TUI library. |
+| [3 · First windows](docs/future-goals.md#stage-3--first-windows) | Open several independent prompts using a basic GUI library and a minimal window manager. |
+| [4 · Full window system](docs/future-goals.md#stage-4--full-window-system) | Finish the GUI and windowing facilities. Plan desktop services. |
+| [5 · Basic desktop](docs/future-goals.md#stage-5--basic-desktop) | Assemble a usable desktop on the window system. |
 
-[Wayfinder](https://github.com/Mega-DOS/MD-Design/issues/1) tracks the design decisions through self-hosting. Release trust, updates and recovery apply to the software a distribution ships, whether the user works at a prompt or in a desktop.
+[Wayfinder](https://github.com/Mega-DOS/MD-Design/issues/1) ends at the Stage 1 handoff on the 128 MiB x86-64 reference machine. **Stages 2–5 are provisional.** Release trust, updates and recovery apply to the software a distribution ships, whether the user works at a prompt or in a desktop.
 
 ## Draft specifications
 
 Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The execution ABI and boot policy can then be reviewed in parallel. They meet when the loader hands the selected image to the microkernel.
 
-The [first-run design review](docs/first-run-review.md) traces the work from the first disk read to self-hosting and identifies failure cases worth challenging across specifications.
+The [first-run design review](docs/first-run-review.md) traces the path from the serial monitor through both self-hosting tests. The drafts cover more than Stage 0. Settle the interfaces that must survive the bootstrap now and implement only what the current tools need.
 
 | Draft | Question it answers | Informs |
 | --- | --- | --- |

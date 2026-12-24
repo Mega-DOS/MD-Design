@@ -126,6 +126,10 @@ The shell supplied with **DOS**. Its protected copy remains available if a chose
 
 A developer facility with unrestricted access to the running system. Ordinary **inspection** uses the read-only interface of the responsible Executive service.
 
+**Stage 0 monitor**
+
+The interactive test facility of **Stage 0**. Its name alone implies neither the authority of the **machine monitor** nor the services of the **DOS** prompt.
+
 ### Memory
 
 **Launch minimum**
@@ -280,7 +284,7 @@ A **property** derived from a **stream** by an **access method**. Its value come
 
 **Stream**
 
-An **object** that supplies or accepts a sequence of bytes. Its **interfaces** determine whether a caller can read, write, seek or replay the stream.
+The common byte I/O primitive in **DOS**, an **object** that supplies or accepts a sequence of bytes. Its **interfaces** and the caller’s **grant** determine whether the caller can read, write, seek or replay those bytes.
 
 **Virtual stream**
 
@@ -356,15 +360,19 @@ The target on which Mega-DOS must demonstrate an interactive workstation and com
 
 **Bootstrap system**
 
-The small **DOS** workstation developed to prove **self-hosting** with Mega-DOS’s own tools. Its intended long-term role is **Stage 1** of the build.
+The development system that grows from **Stage 0** into **Stage 1**. Bootstrapping is complete when **Stage 1** takes over as the continuing development system.
 
 **Self-hosting**
 
-The ability of a running **bootstrap system** to rebuild the **base system**, including the tools needed to repeat the build, from source on Mega-DOS itself.
+The ability to reproduce a specified set of software from source on Mega-DOS using tools that are themselves part of that set. The set is the native toolchain at **Stage 0** and the **base system** at **Stage 1**.
+
+**Stage 0**
+
+The one-time **bootstrap system** on which the native toolchain first achieves **self-hosting**. It provides just enough of Mega-DOS to test the machine and build its successors.
 
 **Stage 1**
 
-The **bootstrap system** matured into a usable, self-hosting text workstation. It can stand alone or serve as the starting point for assembling the optional desktop.
+The first **DOS** workstation capable of **self-hosting** the entire **base system**. It is the starting point for all further development.
 
 **Bootstrap core**
 
@@ -376,7 +384,7 @@ The machine-specific part of the **bootstrap core** that controls privileged pro
 
 **Base system**
 
-The set of **DOS** components and native tools the **bootstrap system** must reproduce, including imported components. This inventory includes ordinary user programs.
+The **DOS** components and native tools that **Stage 1** must reproduce, including required imports and ordinary user programs.
 
 **Core**
 

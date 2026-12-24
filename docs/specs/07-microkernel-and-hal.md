@@ -30,6 +30,10 @@ Consumer builds must omit the machine monitor and its entry points, including fa
 
 ## K2 · From handoff to the first independent read
 
+**Stage 0.** A temporary boot image can stop at an interactive COM1 test before storage is ready. Exercise entry, memory protection, interrupt delivery and serial I/O with the HAL and microkernel. For a test without storage, keep the controller contained. The [monitor design](https://github.com/Mega-DOS/MD-Design/issues/31) must specify its commands, authority and console handoff. A later diagnostic launched from DOS receives only its granted access. Starting it cannot confer machine monitor authority.
+
+For the first read, include the supervisor, console driver and service, NVMe driver and file service with the monitor available. Keep the path independent of the DOS interpreter, name lookup, demand paging and swap. The following sequence covers this storage path and subsequent boots.
+
 1. **Establish protection.** Enter under 04 A3. Install exception vectors, protect the bootstrap stack and validate the A4 directory, regions and recipes before releasing pages or issuing grants. Establish kernel mappings, an independent preemption timer and responsibility for any armed watchdog before starting user work.
 2. **Account for the live image.** Reserve the kernel, handoff data, stacks, translation tables, startup modules and required kernel objects. Retire each loader range only after its final reference and transfer end. Never count a page twice because it appears in two mappings.
 3. **Contain firmware access.** Treat firmware queues, buffers and any other reachable memory as live. The HAL must prevent new submissions by the old owner and establish that old operations can no longer affect RAM or disk under K6. Keep devices blocked or confined. On the reference machine establish effective DMA isolation before any native transfer or user process. If takeover fails, apply K7. No startup recipe can waive this check.

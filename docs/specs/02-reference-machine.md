@@ -4,7 +4,7 @@
 
 **Draft for review** · Independent foundation for 04 Execution ABI and 05 Boot policy
 
-The [bootstrap system](../../GLOSSARY.md#machine-and-installation) is our first development workstation. On the reference machine a person must be able to work while a program compiles. The workstation must also rebuild itself from local sources. P1 tests these two workloads on the same physical budget.
+The [bootstrap system](../../GLOSSARY.md#machine-and-installation) has two milestones on the same reference machine. In Stage 0 the toolchain rebuilds itself. In Stage 1 the whole DOS workstation rebuilds itself. [P1](#p1--two-workloads-to-demonstrate) tests the Stage 1 workstation.
 
 **Must** identifies a requirement. M2 fixes the first demonstration machine. Proposed mechanisms and test fixtures remain open for measurement. See the [glossary](../../GLOSSARY.md), [01 · Jobs and memory](01-jobs-and-memory.md) and [03 · Installation trust](03-installation-trust.md).
 
@@ -20,14 +20,14 @@ The [bootstrap system](../../GLOSSARY.md#machine-and-installation) is our first 
 
 ## M2 · x86-64 reference configuration
 
-[ADR 0006](../adr/0006-first-reference-machine.md) selects an x86-64 PC, UEFI and NVMe. Run [P1](#p1--two-workloads-to-demonstrate) with **128 MiB of physical RAM (134,217,728 bytes)** from reset through the final native rebuild. **64 MiB is a stretch goal.** Record the smallest complete run and the performance costs of reducing memory. Keep the same protection and accounting rules at every size.
+[ADR 0006](../adr/0006-first-reference-machine.md) selects an x86-64 PC, UEFI and NVMe. Run Stage 0 and [P1](#p1--two-workloads-to-demonstrate) with **128 MiB of physical RAM (134,217,728 bytes)** from reset through the final native rebuild. **64 MiB is a stretch goal.** Record the smallest complete run and the performance costs of reducing memory. Keep the same protection and accounting rules at every size.
 
 | Function | Reference configuration | Evidence to retain |
 | --- | --- | --- |
 | CPU and address translation | QEMU `pc-q35-10.0`, one x86-64 CPU, ring 0 microkernel and HAL, isolated ring 3 processes | CPU model, feature bits, enabled controls, actual privilege and access checks |
 | Boot | OVMF starts the named Mega-DOS `Boot####` option on the GPT disk’s EFI System Partition | Firmware and variable store, selected option, actual device and file, loader build, memory map, exit and last firmware I/O |
 | Discovery and interrupts | ACPI and PCIe enumeration | Supplied tables, interrupt routes, timer and preemption trace |
-| Console | COM1 for input and output | DOS session log including input and background build progress |
+| Console | COM1 for input and output | Monitor input, test results and extracted artifacts in Stage 0. DOS input and background build progress in Stage 1. |
 | Storage | One [PCIe NVMe controller](https://www.qemu.org/docs/master/system/devices/nvme.html) and one persistent namespace | Controller and namespace identity, block geometry, flush behavior and power-loss results |
 | Device isolation | Intel VT-d on the NVMe path | Actual requester, peers, interrupt route, permitted buffers and denied transfers |
 | Network | No network device | Launch options and device inventory |
@@ -50,6 +50,8 @@ Report installed RAM, reservations, peak physical use, resident minima and commi
 
 ## M4 · From disk loader to independent operation
 
+The steps below describe startup from an installation. A [Stage 0 test image](#stage-0--self-hosting-tools) may use a temporary boot program and omit installed-system selection. The hardware handoff rules still apply. With no storage test, keep the device contained. Before ordinary writes, the storage test must independently identify its authorized disk and workspace.
+
 Trust the platform and firmware while they control boot, including the device transfers they arrange for the trusted disk loader. Report any verification before loader entry separately. Platform firmware policy and key enrollment remain separate work.
 
 **Protection boundary.** On the reference machine, establish effective DMA isolation before the first native device transfer or the first ordinary process runs, whichever would come first. Keep unused DMA paths blocked or confined. The trusted kernel and HAL must complete the transition even if firmware leaves a controller enabled. `ExitBootServices` ends access to boot services. It supplies no proof that transfers have stopped.
@@ -63,7 +65,7 @@ The loader must leave sufficient memory for those first processes and their page
 
 **NVMe takeover.** Establish a known controller state before the native driver makes its first submission. Stop firmware submissions and account for any command still able to affect RAM or media. Preserve all potentially reachable pages, including firmware queues, until the old device access has ended. Create fresh administrative and I/O queues and DMA mappings under [07 K2 and K6](07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read). Never adopt firmware queues or resume their pending work. If takeover cannot be verified, withhold native access and follow K7.
 
-**Identify the boot disk twice.** The loader records the actual boot path under [04 A3](04-execution-abi.md#a3--disk-loader-entry-and-kernel-entry). The HAL independently discovers the PCIe route and binds the DMA requester. The confined storage stack identifies the controller and namespace and reads the partition table and installation records itself. Match the namespace, disk, ESP and installation before allowing ordinary writes. A PCI address, drive number, firmware label or matching GUID in isolation is insufficient. On disagreement or ambiguity, withhold writes and report the conflicting identities. Recovery can still inspect the candidates read-only.
+**Identify the boot disk twice.** The loader records the actual boot path under [04 A3](04-execution-abi.md#a3--disk-loader-entry-and-kernel-entry). The HAL independently discovers the PCIe route and binds the DMA requester. The confined storage stack identifies the controller and namespace and reads the partition table itself. For an installation, read the installation records independently. Match the namespace, disk, ESP and installation before allowing ordinary writes. On a temporary Stage 0 disk, verify the authorized workspace and its bounds independently before enabling writes there. A PCI address, drive number, firmware label or matching GUID in isolation is insufficient. On disagreement or ambiguity, withhold writes and report the conflicting identities. Recovery can still inspect the candidates read-only.
 
 ## M5 · Devices and DMA
 
@@ -105,10 +107,22 @@ Use hardware protections where the port and tools support them. On x86-64, [eval
 | 02-G · M2, M4 | Boot through the named option with no default EFI loader. Move the controller to another PCI slot between boots. Separately substitute a different installation or present indistinguishable copies. | Record the selected option and actual image source. Rediscover the moved device. No ordinary write goes to an ambiguous or mismatched target. |
 | 02-H · P1 | Supply the previous generation’s test data to a rebuilt driver. Separately substitute a cached copy without issuing an NVMe read. | Both runs fail the bootstrap proof even if the boot reaches a prompt. |
 | 02-I · M2, P1 | Interrupt a one-shot loader test before confirmation. Cold-boot the same disk with its variable store intact. Separately discard the variable store on a dedicated disk. | The next ordinary boot uses the preserved order. With fresh variables, exercise `\EFI\BOOT\BOOTX64.EFI`. Neither recovery route earns credit for a rebuilt loader. |
+| 02-J · Stage 0 | Start a test image without a filesystem. After firmware I/O ends, send a serial command that runs a deliberately failing test, then a second valid command. | The native monitor identifies the failure and answers again. The trace shows hardware isolation, a contained storage device and RAM-only operation. |
+| 02-K · Stage 0 | Run the storage test with a valid workspace, then with another disk substituted. Reset after closing a file on the valid disk. | Read back the completed bytes through the isolated driver. No ordinary write reaches the substitute. |
+
+## Stage 0 · Self-hosting tools
+
+Start with a temporary boot program, HAL, microkernel and interactive serial monitor. The first tests exercise the machine without relying on a filesystem. A monitor can extract compiler output from memory for comparison. The [first-run guide](../first-run-review.md#what-counts-as-a-first-run) separates these experiments from the exit test.
+
+Keep all live state resident in RAM. Use hardware address translation, page permissions, private address spaces, kernel and user privilege separation and the M4–M5 device protections from the start. Account for page tables, pinned buffers and tool workspace. Stage 0 has no demand paging or swap. Persistent files and explicit compiler scratch files are ordinary storage.
+
+For the first native read, add supervision, the serial driver and console service, the NVMe driver and the file service alongside the monitor. Exercise the [K2 handoff](07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) and reopen a saved file after reset. The early filesystem and exact test image layout remain open. The temporary boot program need only load the components under test.
+
+**Exit test.** On this machine the native C compiler, assembler and linker must build working replacements from source. Run the replacements together to rebuild the toolchain without the seed tools or host assistance, as described in [09](09-native-tools.md#stage-0--replacing-the-tools). The boot program, HAL and microkernel may still be cross-built. No DOS prompt, editor, installer or complete OS rebuild is required here.
 
 ## P1 · Two workloads to demonstrate
 
-**Scope.** P1 demonstrates interactive work and self-hosting. Both rebuild generations reproduce the same bootstrap system. The second generation tests whether the tools produced by the first can do the job again.
+**Scope.** P1 demonstrates interactive work and complete system self-hosting at Stage 1. Both rebuild generations reproduce the same Stage 1 base system. The second generation tests whether the tools produced by the first can do the job again.
 
 **Acceptance.** Both workloads must finish on the 128 MiB machine with every optional allocation and increase denied. A graphical desktop is outside the demonstration.
 
@@ -120,16 +134,18 @@ Every boot must reach the first independent disk read in M4 using RAM alone. Aft
 
 **Interactive work.** Keep the editor and DOS prompt available during an ordinary background build. A proposed fixture is a small multi-file C utility. Save it, start compilation, make an unsaved edit, inspect the build job, run the saved version and return to the intact edit. Correct a compile error and repeat. Record input response times alongside RAM use.
 
-**Offline independence.** Keep the network device absent from reset. From the DOS prompt on a developer installation, rebuild the disk loader, boot I/O code and static libraries, HAL, kernel, required drivers and services (including the pager if used), DOS environment, compiler, assembler, linker, native checks and image tools from local sources. Boot the result from the guest disk without replacing host files. Verify new build identities for the loader, kernel, storage driver and any active pager. Make the original tools unavailable and repeat the entire build using the replacement tools. Exercise mandatory diagnostics in both compiler generations. Closing other tools to free workspace is permitted for this workload.
+**Offline independence.** Keep the network device absent from reset. From the DOS prompt on a developer installation, rebuild the disk loader, boot I/O code and static libraries, HAL, kernel, required drivers and services (including the pager), DOS environment, full-screen editor, C23 and Objective-C23 tools, required runtime and generators, assembler, linker, native checks and image tools from local sources. Boot the result from the guest disk without replacing host files. Verify new build identities for the loader, kernel, storage driver and any active pager. Make the original tools unavailable and repeat the entire build using the replacement tools. Exercise mandatory diagnostics in both compiler generations. Closing other tools to free workspace is permitted for this workload.
 
 **Bootstrap disk check.** Seed a reserved test extent on the developer disk for the starting system. Each guest rebuild must write and persist distinct verification data there for its own generation before reboot. Reserve it through normal allocation, outside boot records, recovery and user data. On each boot compare a fresh native read against that generation’s independently recorded expectation. Require [09 N5](09-native-tools.md#n5--proving-independence) evidence. This fixture belongs only to the bootstrap demonstration. Ordinary distribution builds and updates need no test extent or generation write.
 
-[06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) defines the languages and checks for each target. The HAL and microkernel use restricted C23 and x86-64 assembly. Once a required Executive service uses Objective-C23, [09 N2](09-native-tools.md#when-a-service-needs-objective-c23) requires native translation and runtime support in both builds. A local translator to C23 is permitted.
+[06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) defines the languages and checks for each target. The HAL and microkernel use restricted C23 and x86-64 assembly. Stage 1 provides Objective-C23. Rebuild its native translation and runtime support in both builds under [09 N2](09-native-tools.md#when-a-service-needs-objective-c23). A local translator to C23 is permitted.
 
 Any source required to reproduce the base system remains subject to P1. Separate [application experiments](../future-goals.md#applications-and-language-support) may use cross-compilation.
 
 ## From the bootstrap system to Stage 1
 
-The aim is to keep the bootstrap system small enough to serve as a minimal everyday OS. Give it a usable text user interface (TUI), good text editors, a shell and the tools to build and run programs. A person should be able to stop here and keep working.
+Use the working Stage 0 tools to add one capability at a time. Define the kernel and Executive modules before building the prompt. Stage 1 provides the protected command interpreter, basic file and job commands, a usable full-screen editor, full C23 and Objective-C23 language support, virtual memory, full protection and the base services needed for development. Distinguish system, machine and user authority from the outset. No login service, desktop or complete application framework is required.
 
-In the planned build, that workstation becomes Stage 1. Demonstrate it with the desktop absent. The [future desktop](../future-goals.md) can be assembled from this system once the installation machinery exists. Neither desktop assembly nor the full application lifecycle is a condition for completing Stage 1.
+Once Stage 1 passes P1 and supplies those capabilities, it takes over all further development. Rebuild from the current workstation. Retire Stage 0 as a build dependency. A stage describes the system's capabilities. A generation is one build of that system. The two P1 generations both belong to Stage 1.
+
+The [later stages](../future-goals.md) are provisional. A person can keep using the text system without installing a graphical environment.

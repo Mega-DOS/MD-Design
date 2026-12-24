@@ -1,8 +1,33 @@
-# Future goals · A usable desktop
+# Future goals · From the command line to a desktop
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-Start with a working [Stage 1](specs/02-reference-machine.md#from-the-bootstrap-system-to-stage-1). The user can stay there. The goal here is to add a desktop without making the text workstation pay for it when it is absent. Nothing on this page is a prerequisite for the first native read, either [P1 workload](specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) or Stage 1.
+**Stages 2–5 are provisional.** The [current map](https://github.com/Mega-DOS/MD-Design/issues/1) ends when [Stage 1](specs/02-reference-machine.md#from-the-bootstrap-system-to-stage-1) takes over development. Users may stay at a working text system. Measure each addition separately and preserve the protected prompt.
+
+## Stage 2 · Complete text system
+
+Improve the CLI and utilities. Add a system installer, object browsers and a reusable text user interface library. Explore SSH and Internet access. The full-screen editor needed for Stage 1 can precede a general library. Networking remains optional here and absent from the offline build test.
+
+## Stage 3 · First windows
+
+Prove a basic GUI library and minimal window manager by opening multiple command prompts. Type in one, start a job in another and switch focus without losing either session. Keep a way back to the protected text environment.
+
+## Stage 4 · Full window system
+
+Complete GUI and window management. Test input, window lifetime, redraw and recovery across independent applications. Plan which desktop services to layer on top. The window system must run on its own.
+
+## Stage 5 · Basic desktop
+
+Bring the first desktop services together into a usable environment. The examples below explore how that environment could work. They do not fix a release inventory.
+
+## Reviews to resume after Stage 1
+
+These questions retain their original cases for a future design effort. None is a condition for bootstrapping.
+
+- [Large-volume allocation](https://github.com/Mega-DOS/MD-Design/issues/27) covers compact ownership and fragmentation at scale. Keep the working disk bounded and recoverable in the meantime.
+- [Personal session replacement](https://github.com/Mega-DOS/MD-Design/issues/28) covers logoff, cleanup and changing users. Stage 1 defines the authority boundaries.
+- [Startup history and restoration](https://github.com/Mega-DOS/MD-Design/issues/29) covers retention and coordinated recovery across histories.
+- [Installer Service and application lifecycle](https://github.com/Mega-DOS/MD-Design/issues/30) covers shared components and complete removal. Stage 1 needs only its own image-building tools.
 
 ## From the text workstation to the desktop
 
@@ -11,7 +36,7 @@ Start with a working [Stage 1](specs/02-reference-machine.md#from-the-bootstrap-
 - **Protect the way back.** Stop the desktop during a build. Verify that the protected interpreter remains reachable and can inspect or cancel the job with the appropriate grant. A desktop failure alone cannot invalidate an otherwise working installation.
 - **Keep personal choices portable.** Explore desktop preferences, application registrations and document handlers alongside [personal sessions](https://github.com/Mega-DOS/MD-Design/issues/28) and [history and restore](https://github.com/Mega-DOS/MD-Design/issues/29). Preserve machine authority when `USER:` moves.
 
-The [current Wayfinder map](https://github.com/Mega-DOS/MD-Design/issues/1) ends at a design for self-hosting. Consumer release qualification is separate. A text-only release still needs the [update and recovery guarantees](specs/05-boot-policy.md) and [owner control](adr/0005-owner-control-of-installed-software.md).
+Consumer release qualification is separate. A text-only release still needs the [update and recovery guarantees](specs/05-boot-policy.md) and [owner control](adr/0005-owner-control-of-installed-software.md).
 
 ## Graphics and audio
 
@@ -23,7 +48,7 @@ Keep [interactive preference and deadline work](specs/07-microkernel-and-hal.md#
 
 ## Applications and language support
 
-Try an Objective-C application and a Swift application separately under the 128 MiB reference limit, including their runtimes. These experiments may use cross-compilation. If a required part of the base system uses Objective-C23, [ADR 0004](adr/0004-executive-languages.md) already requires native translation and runtime support in both rebuilds.
+Try an Objective-C application and a Swift application separately under the 128 MiB reference limit, including their runtimes. These experiments may use cross-compilation. The [Stage 1 language tools](specs/06-base-languages.md#c1--what-the-bootstrap-must-build) already provide native Objective-C23 and its required runtime. The later application experiment can explore additional libraries.
 
 The [program unit and application formats](adr/0001-program-units-and-applications.md) remain agreed. Later work includes suite libraries, association changes, shared resources and complete removal. The [plain-file bootstrap](specs/08-disk-and-recovery.md#bootstrap-files) stays independent of packaging, registration and indexing.
 

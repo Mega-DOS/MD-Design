@@ -6,7 +6,7 @@
 
 **DOS is the whole base operating system.** A person at the prompt can inspect the machine, edit a file, build a program and run it. The shell and the tools that ship with it give DOS much of its character. A user who replaces the shell or boots into a desktop is still running DOS.
 
-Keep the system as small as the work allows. The [Stage 1 workstation](02-reference-machine.md#from-the-bootstrap-system-to-stage-1) should offer a text user interface and capable editors without a window system. Running a graphical program should bring in the services that program needs. The test for a new dependency is which user task would fail without it.
+Keep the system as small as the work allows. The [Stage 1 workstation](02-reference-machine.md#from-the-bootstrap-system-to-stage-1) provides a minimal command line and a usable full-screen editor. A general TUI library and richer utilities are [Stage 2 goals](../future-goals.md#stage-2--complete-text-system). Running a graphical program should bring in the services that program needs. The test for a new dependency is which user task would fail without it.
 
 You save `COPY.C`, start a build and continue editing. The compiler stops responding. You switch to the prompt, inspect the build, cancel it and return to your unsaved edit. What has to keep running for that to work?
 
@@ -62,6 +62,8 @@ An **object** is a resource the Executive can refer to as an individual. Its ser
 | Other operations | Cancel a job | Request an action through the job control interface. Reading job status gives no permission to cancel. |
 
 All objects support [inspection](#inspection-and-info). The behaviors above are optional. A plain file can still consist of a single main stream. A directory and a job can both offer enumeration if they expose children. A command such as `DIR` can use that one interface. The service supplies the result and enforces the caller’s rights.
+
+**Use a stream for byte I/O.** A memory buffer, serial console, file, pipe or connected stream socket can supply the same sequential operations. A compiler can write assembly to a bounded memory stream today and to a file or pipe later. It needs no knowledge of the destination. Ask separately for seeking or replay when necessary. Preserve message boundaries on transports that carry discrete messages. Networking can wait until after Stage 1.
 
 **Cost and lifetime.** Give the service freedom to represent identity within its own scope. A stored file has an object ID scoped to its filesystem. The selected tree determines which state is visible. A ZIP member can use a pinned archive revision and member key. A live job needs an identity valid for that particular run. No universal UUID, disk record or permanently allocated entry in the object manager is required. If the service can no longer identify the original target, report the reference as stale. Never silently resolve its former name again.
 
@@ -245,6 +247,8 @@ The [Swift value experiment](../future-goals.md#swift-clients) can reuse this st
 
 ## E2 · From the first process to the prompt
 
+**Stage boundary.** The Stage 0 serial monitor exercises the machine before the DOS prompt exists. Specify the [kernel and Executive modules](https://github.com/Mega-DOS/MD-Design/issues/38) and their authority, dependencies, startup and failure paths before implementing the Stage 1 prompt. Keep system, machine and personal state distinct even when there is no login service. The Stage 1 prompt must also work without graphics.
+
 **Proposed startup order.** Use the initial process in [07 K2](07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) as the Executive supervisor. Start with explicit handles from each startup recipe. The first processes can have empty namespaces. In particular, the file service can read the disk before any process can resolve `SYSTEM:`. Starting the object manager must never require a lookup through itself.
 
 | Step | Who acts | Evidence of readiness |
@@ -265,7 +269,7 @@ The health check must work without a user signing in or typing a command. Try a 
 
 ### Proposed resident services
 
-A working prompt can read and write ordinary files, run a program, run `INFO` on a job and stop it even under memory pressure. Keep the following functions available without starting another service from disk.
+A working prompt can navigate directories, inspect, create, copy, rename and delete files, launch a fresh program, run `INFO` on a job and stop it even under memory pressure. Save a file and reopen it after reset. Exercise cursor movement, scrolling, search, insertion, deletion, load and save in the rebuilt full-screen editor. Keep the following functions available without starting another service from disk.
 
 | Resident function | What must keep working |
 | --- | --- |
@@ -356,7 +360,7 @@ Exercise [05 B2–B5](05-boot-policy.md#b2--stage-and-arm-one-trial) with this e
 
 **What would justify the extra machinery?** Compare a tools-only update using a single copy-on-write snapshot with the same update using separate signed snapshots. Measure update bytes transferred, additional blocks retained through rollback, boot time and peak RAM. Both designs can share unchanged blocks. Separate snapshots earn their cost if the distribution can usefully build, verify and deliver a component independently.
 
-The first tools link [static libraries](04-execution-abi.md#a2--object-files-static-libraries-and-program-units). Updating a `.LIB` affects subsequent links. Fixing code already linked into a program requires replacing that program too. Shared library loading, activation without reboot and multi-snapshot support in the bootstrap remain outside this experiment.
+The Stage 1 tools link [static libraries](04-execution-abi.md#a2--object-files-static-libraries-and-program-units). Updating a `.LIB` affects subsequent links. Fixing code already linked into a program requires replacing that program too. Shared library loading, activation without reboot and multi-snapshot support in the bootstrap remain outside this experiment.
 
 ### Launching a tool
 
