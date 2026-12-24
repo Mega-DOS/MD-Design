@@ -32,6 +32,14 @@ A grant must identify a resource, its scope, the permitted operations, whether i
 - An atomic writable [open and its transaction](08-disk-and-recovery.md#d12--atomic-saves-by-default) have separate grants. Only the open can be shared, subject to its delegation permission. The transaction has one nondelegable grant. A surviving delegate still needs a live grant for every operation.
 - Read-only inspection may describe a grant. A description must convey no usable handle, private contents or authority to exercise the described rights.
 
+#### Sponsoring Executive work
+
+The **sponsoring job** is responsible for work the Executive undertakes on its behalf, including work across several services. Account for temporary buffers, decompression workspace, outstanding I/O, generated objects and [revision pins](08-disk-and-recovery.md#reclaiming-shared-blocks) attributable to the request. Fixed service costs remain with the Executive. Keep the existing guarantees and the rules for shared backing in J3 and J5.
+
+[07 K5](07-microkernel-and-hal.md#sponsoring-a-service-call) carries sponsorship through synchronous calls. A handoff to another worker or a queue requires explicit, bounded sponsorship. Neither mechanism extends an access grant, changes the executing job or entitles a worker to a particular priority. Client work cannot draw on protected capacity merely because an Executive service performs it.
+
+For example, a client asks to inspect one archive member. If the Executive wants to retain an index for future clients, it must first secure independent discretionary capacity and the authority to retain the contents. Otherwise discard the optional index when the request finishes. The original client cannot be left paying indefinitely for a service cache.
+
 ### J3 · Shared memory
 
 Any two processes may share a region by explicit grant, including across jobs. Read access permits observation of changes by authorized writers. Each writer needs write permission. Concurrent writers coordinate their own access. Neither access mode implies permission to delegate.
@@ -119,6 +127,21 @@ Apply J5 to the same ordinary allocations with swap enabled. Reserve backing for
 
 Never remove backing needed by an outstanding guarantee. If the system promises private copies on write faults, charge that capacity before granting the mapping. Paging ordinary data does not require fault-driven copying. Page replacement policy and the layout of slots within reserved extents remain open.
 
+## J8 · Resource accounting and safe failure
+
+**The user must retain control when ordinary capacity runs out.** Before admitting work, ensure the system can still reach the [prompt](10-executive-and-dos.md#e3--keeping-control-of-a-build) and perform one authorized, user-directed file operation at a time. Keep job inspection, termination and fault handling available even while that operation is blocked. Assume the offending job never cooperates and no further discretionary allocation succeeds.
+
+Every admitted operation **must retain enough capacity to fail safely**. Include cancellation, unwinding, releasing reservations, settling or reconciling effects already accepted and returning a bounded result. Check this before each step that creates another obligation. Count shared reserves against everything that can need them at once. Never depend on releasing a resource that the same cleanup still needs.
+
+Use the same rules for sponsorship, reservation, release, cancellation and inspection across services. Each owner chooses the units and controls needed to protect progress and data integrity.
+
+- **Scale with the machine.** Size each pool from its usable capacity, the cost of each operation and the worst case for keeping the kernel and Executive running through recovery. Protect that capacity first. Offer the remaining capacity to ordinary work as demand grows, subject to existing commitments and each resource’s independent constraints. Exercise the policy from 16 MiB through 1 TiB of RAM and beyond. Avoid fixed small-machine caps and tables allocated in advance for the largest machine.
+- **Count each resource separately.** Spare pages cannot stand in for a missing handle, revision pin or I/O slot. A service using 64 KiB of its own backing for a client can charge 64 KiB against that job’s workspace limit. Count the physical backing once under J5.
+- **Distinguish a limit from a guarantee.** A limit caps use. An ordinary request below it can still fail if the shared pool is exhausted. A guarantee reserves capacity even while unused. Honor existing guarantees and apply J5 to required memory failures.
+- **Bound cumulative work where needed.** Automatic inspection of a nested archive can expand enormous amounts of data while reusing one small buffer. A limit on total expansion spans the whole request, including nested calls and queued work. Deliberate bulk copies can run in cancellable steps without a lifetime byte limit. There is no requirement to predict or meter every expensive workload.
+
+**Proposed sizing rule.** For each resource an operation needs, subtract outstanding commitments and protected capacity from the total, counting each promise once. Divide the remainder by the worst-case additional cost per operation, rounding down. Use the smallest result across resources and apply the remaining job limit. Recheck and reserve the actual charges together on admission. Grow bookkeeping as needed. The [pin sizing experiment](../../research/block-reuse.md#sizing-runtime-budgets) illustrates why more RAM helps only while memory limits admission.
+
 ## Acceptance cases
 
 Record requested and approved capacities, use, residency, swap reserved, grant lifetimes and externally visible outcomes. Use RAM alone for the admission examples unless the case specifies swap. Apply the [P1 rules](02-reference-machine.md#p1--two-workloads-to-demonstrate) to workstation runs.
@@ -138,6 +161,10 @@ Record requested and approved capacities, use, residency, swap reserved, grant l
 | 01-K · J2 | Delegate a stream twice. Hide seeking at the first step while keeping the same rights. Try to restore it or substitute a different read version at the next step. | Both attempts fail. The original holder keeps its view. A further delegation preserving the narrower view succeeds within the original lifetime. |
 | 01-L · J4 | Request orderly exit of one idle worker. Then try to forcibly terminate one thread in a multithreaded process. Finally terminate the process with authority. | Cooperative exit leaves siblings running. No forced single-thread termination is available. Process termination stops all its threads and preserves independent sibling processes. |
 | 01-M · J3–J5 | Stall calls with disjoint outputs on one private page and then on distinct pages. Reach the resident limit with swap enabled. Cancel one call at a time. | Count each frame once and each call separately. Refuse an unaffordable pin before delivery. Releasing one of two pins leaves the page resident. Cancellation needs no new allocation. |
+| 01-N · J2–J5 | Inspect an archive member through several services. Refuse optional retention of the index, then repeat with independent retention approved. | Attribute client work to the initiating job. Drop the optional cache on refusal. An approved cache has independent backing and authority. The client’s memory guarantee survives either outcome. |
+| 01-O · J5, J8 | Exhaust ordinary revision pins while a job is below its pin limit. Have it request a distinct pin and use its last committed ordinary page. | Refuse the pin. Supply the page. Keep capacity to cancel the job and release its holds safely. |
+| 01-P · J2, J8 | Set an expansion limit on automatic inspection. Split the work across nested readers and a queued helper. Separately copy a larger ordinary file. | All readers share one allowance. Stop inspection at the limit and unwind. The explicit copy can continue in bounded steps and remains cancellable. |
+| 01-Q · J8 | Vary RAM from 16 MiB through 1 TiB and beyond. Increase demand for each resource separately, then together. Repeat with a fixed disk budget. | Usable capacity grows where RAM was limiting. Fixed storage constraints still apply. Simultaneous pressure cannot consume the resources needed for kernel and Executive operation and recovery. |
 
 ## Boundaries for later specifications
 

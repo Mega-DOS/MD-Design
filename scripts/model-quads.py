@@ -574,10 +574,10 @@ def write_counts(length):
     return commits, leaves, selectors, baseline, quad
 
 
-def sparse(gib, reader):
+def sparse(gib, reader, storage=TemporaryFile):
     """Same logical tree and trace at small and large offsets. No repair traffic."""
     model.BLOCKS = gib * GAP
-    with TemporaryFile() as file:
+    with storage() as file:
         image = reader(file)
         quad = reader is Quad
         image.format()

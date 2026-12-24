@@ -34,6 +34,10 @@ The description of an **application** that identifies its entry points, componen
 
 A unit of work with a shared **memory guarantee** and a lifetime that bounds delegated authority. A build can span several **processes** in one job.
 
+**Sponsoring job**
+
+The **job** responsible for the resources used on its behalf by the **Executive**. Sponsorship confers no **grant** or scheduling privilege.
+
 **Executive**
 
 The collection of system services that run in user space as part of the **core**. Each service has its own **grants**.
@@ -212,7 +216,7 @@ A [read-only view](docs/specs/08-disk-and-recovery.md#snapshot-boundary) of one 
 
 **VM subvolume**
 
-The [dedicated subvolume for paging](docs/specs/08-disk-and-recovery.md#vm-subvolume). Its storage reservations survive ordinary filesystem activity. Its page contents expire on reboot.
+The [dedicated subvolume for paging](docs/specs/08-disk-and-recovery.md#vm-subvolume). Its **reserved swap** survives reboot. The pager treats all slots as empty on a new boot.
 
 **Filesystem object**
 
@@ -225,6 +229,10 @@ The identity of a stored **filesystem object** within its filesystem, stable acr
 **Object revision**
 
 The number of a published state of a **filesystem object** within one tree history. An older revision can cease to be available while its number remains in a reader’s hands.
+
+**Pinned revision**
+
+A published state held for an **open**, including the data and metadata needed to read it. Knowing the **object revision** alone gives no such hold.
 
 **Atomic save**
 

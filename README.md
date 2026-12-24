@@ -90,6 +90,26 @@ python3 -B scripts/model-metadata.py
 python3 -B scripts/model-quads.py
 ```
 
+Compare [depth-first reclamation and reader pressure](research/depth-first-reclamation.md) on sparse 1 GiB and 16 TiB images. The first command also uses a C11 compiler (`cc`) to count writes for the full 16 TiB tree. Both commands remove their scratch files on exit.
+
+```sh
+python3 -B scripts/model-depth.py
+python3 -B scripts/model-pins.py
+```
+
+Follow [one file block into swap and back](research/block-reuse.md) on both sparse geometries. Interrupt each ordered write, reopen the image and check both retained generations. The experiment needs only Python 3 and the same sparse-file support.
+
+```sh
+python3 -B scripts/model-block-reuse.py
+```
+
+Repeat the sparse workload against an in-memory page map or compare [per-job pin limits and protected Executive capacity](research/depth-first-reclamation.md#protecting-essential-work).
+
+```sh
+python3 -B scripts/model-depth.py --memory
+python3 -B scripts/model-pin-budget.py
+```
+
 ## Logo artwork
 
 The canonical artwork is the [horizontal logo](assets/mega-dos-logo.svg) and [square mark](assets/mega-dos-mark.svg). The [avatar SVG](assets/mega-dos-avatar.svg) adds a plum background. The [512 px PNG](assets/mega-dos-avatar.png) is for GitHub's profile picture upload.

@@ -95,9 +95,17 @@ The DOS environment **must provide** `INFO` as an ordinary client of this interf
 Job 7     running
 Memory    4 MiB resident minimum   7 MiB committed maximum
 Usage     5 MiB resident           6 MiB allocated
+          Used / limit
+Workspace 384 / 1024 KiB
+Handles   43 / 256
+File pins 17 / 128
+I/O       6 / 32 outstanding
+Threads   4 / 16
 Supports  Inspect  JobStatus  Cancel
 Allowed   Inspect  JobStatus
 ```
+
+Show authorized [job charges and limits](01-jobs-and-memory.md#j8--resource-accounting-and-safe-failure) from the owners’ existing counters. These figures illustrate a report. They set no default limits. File pins count distinct revisions charged to this job. Usage can change between pages. Never present an unknown value as zero or unused headroom as a reservation.
 
 - **Filter at the source.** Start with the kernel-supplied view and rights of the invoked grant. Report the kind or UTI, versioned interfaces, permitted operations and typed properties only to the extent authorized. The example permits discovery of cancellation support without granting cancellation. Another caller may be unable to discover that interface at all. Omit hidden facts, including their names and counts. Filter before paging so hidden entries cannot create extra pages. Refuse unauthorized inspection without returning object details.
 - **Keep inspection observational.** Return no usable handles, raw addresses or private contents. Never consume input, advance a shared cursor, publish a draft, change a lock or enumerate children as a side effect. A report grants no authority. Recheck every operation at use under [01 J2–J4](01-jobs-and-memory.md#j2--delegation).
@@ -296,6 +304,10 @@ Reserve capacity for cancellation, fault reporting and essential I/O before admi
 
 **Proposed session layout.** Give the shell, editor and build separate jobs. Keep the console service and job supervision in the Executive. The user must be able to return to the prompt, inspect a stalled build and request cancellation without the build answering a message or surrendering memory.
 
+**Under pressure.** Keep the entire route from console input to a visible result available, including [service dispatch](07-microkernel-and-hal.md#queue-order-and-storage). When ordinary capacity is exhausted, protect enough capacity for **one user-directed file operation at a time**. The user can list a directory, read a file, copy it out, save work or delete a file within the usual grants and [storage constraints](08-disk-and-recovery.md#allocation-groups-and-pressure). Allow large transfers to proceed in bounded, cancellable steps. Keep inspection, cancellation and fault handling available independently, even if that transfer stalls.
+
+Protect the work required for the selected operation. Invoking a command gives neither the shell nor a program it launches general access to the reserve. A full working volume can refuse a save. Preserve the editor’s unsaved text and the ability to save elsewhere with the necessary grants and writable space.
+
 **Proposed grant lifetime.** Separate jobs alone cannot keep a build running if it depends on grants derived from the shell’s job. Under [01 J2](01-jobs-and-memory.md#j2--delegation), ending that job revokes the entire chain. For work intended to survive, have a longer-lived session supervisor arrange independent grants to the editor and build using its own explicitly delegable authority. If only the shell holds a grant, respect its original lifetime. Give a replacement shell fresh, scoped access to session jobs. It cannot recover the old shell’s handles by knowing their numbers.
 
 For the [09 build](09-native-tools.md#n1--a-build-on-the-workstation), put the build driver, compiler and assembler in one job. They share its approved maximum. An editor holding unsaved changes stays outside that job. To see the difference, assume the build requested a resident minimum of 4 MiB and preferred maximum of 10 MiB. It received a committed maximum of 7 MiB.
@@ -441,3 +453,5 @@ Later, try the same executable in a window. Which services have to change when t
 | 10-AK · E5 | Lose the reply to a save of edit A, continue typing B, restart the file service and replace the path. Query with fresh authority before and after receipt eviction in separate runs. | The editor can confirm A only with evidence for A. B stays unsaved in both runs. No claim that the draft survives, no automatic publication and no replacement of the new target. |
 | 10-AL · E3, E5 | Let an idle worker exit normally. In a second run fault one of two workers midway through cleanup while the other waits on the endpoint. Restart with the same local target ID. | Orderly exit keeps the service available. Unexpected loss stops both workers in the second run. The editor and unrelated services survive a contained failure. Old handles fail and no old notice reaches the replacement. |
 | 10-AM · E1, E4 | Generate a caller for a reply containing bytes and four grants. Offer a reply one byte over capacity and correct it while the call is live. Then reuse the storage for another call. | Both ranges fit in one page. The oversized reply exposes nothing. Only the corrected reply publishes, and the next call receives its own result. |
+| 10-AN · E1–E3 | Stall a build, exhaust ordinary pins and call slots, deny extra memory and fill the working volume with live data. Return to the prompt. Inspect the build and request cancellation first without permission, then with it. Try saving the editor’s changes to the full volume, then to another writable volume with space. | The authorized report works. Only authorized cancellation takes effect. Report pending cleanup separately. A full-volume refusal leaves the edits available for the successful second save. No step depends on a reply from the build. |
+| 10-AO · E2–E3 | Exhaust ordinary capacity. Start a user-directed copy to another volume and stall the transfer. Request another file operation, inspect and cancel a job and trigger an unrelated process fault. | The second file operation can wait. Job control and fault reporting still work. After the transfer finishes or is safely cancelled, the next authorized operation can proceed. |

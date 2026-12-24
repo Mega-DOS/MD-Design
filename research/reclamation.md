@@ -2,7 +2,7 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-The two-copy layouts below are the original comparison cases. See the [three-copy checkpoint experiment](triple-checkpoints.md) and [adaptive reclamation results](selective-scrubbing.md#adaptive-batching) for the current proposal.
+The two-copy layouts below are the original comparison cases. The [depth-first experiment](depth-first-reclamation.md) revisits the queue cost and write traffic using [adaptive batches](selective-scrubbing.md#adaptive-batching) with the [three- and four-copy layouts](quad-checkpoints.md).
 
 Run `python3 scripts/model-reclamation.py` from MD-Design. This is a host model for [#7](https://github.com/Mega-DOS/MD-Design/issues/7). No guest or device measurements.
 
@@ -55,7 +55,7 @@ Generations 1–8 fill all 16 locations. At generation 9 the first target still 
 
 Only the first attempt starts with two valid eight-generation-old targets. A retry after a torn first write may encounter a damaged target. The independent workload cuts above exercise retries through completion. The branch tests check selection without individually draining each branch.
 
-The model assumes writes become durable in order and valid copies are never subsequently lost. Highest generation wins **only under that fault model**. Losing both newest copies can leave plausible older checkpoints. The separate [generation-loss question](https://github.com/Mega-DOS/MD-Design/issues/8) remains open.
+The model assumes writes become durable in order and valid copies are never subsequently lost. Highest generation wins **only under that fault model**. Losing both newest copies can leave plausible older checkpoints. See the [resolution of the generation-loss question](https://github.com/Mega-DOS/MD-Design/issues/8#issuecomment-8016849057).
 
 **Scope.** This demonstrates termination only for the generated tree and fixed-depth directory with sufficient preallocated queue space. The tree has one queued edge per node. A graph with many parents can have more edges than nodes. Bound that frontier or persist a traversal cursor before generalizing. The prototype uses host arrays, a monotonic queue for one deletion and synthetic payloads. Verify repeated queue reuse, high fan-in, larger directories, service failure, arbitrary repair failures and the target RAM budget separately.
 
