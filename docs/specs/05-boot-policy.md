@@ -4,7 +4,7 @@
 
 **Draft for review** · Requires [02 Reference machine](02-reference-machine.md) and [03 Installation trust](03-installation-trust.md) · Informs 07 and 08
 
-An update has staged system B with checkpoint 8. System A with checkpoint 7 was working. If B fails, boot A with 7 only while the current distribution policy permits it. If a verified policy change has revoked A and no other confirmed pair works, boot independent recovery. Keep the latest user data in both cases.
+An update has staged system B with checkpoint 8. System A with checkpoint 7 was working. If the immutable core of B starts but migration of 8 fails, B is a working image and A/7 remains the accepted pair. Boot A with 7 only while current policy permits it. If no accepted pair is permitted and usable, try independently verified recovery. Keep the latest user data in both cases.
 
 **Must** identifies an invariant. The state names, attempt numbers and recording procedure below are proposed for the first implementation. [04 Execution ABI](04-execution-abi.md) describes the resulting handoff. See the [glossary](../../GLOSSARY.md) for the distinction between a boot record and a release manifest.
 
@@ -16,39 +16,43 @@ Begin with the running disk loader. State independently whether the platform ver
 | --- | --- | --- |
 | Platform configuration, on the ESP for UEFI | Where to find installation records, system storage and both local recovery copies | A publisher change, developer conversion or executable code |
 | Installation trust record | Installation identity, permanent mode, chosen distribution, current root policy and revocations | Reversing a developer designation or treating a restored system checkpoint as current policy |
-| Stable boot record on `CONFIG:` | Confirmed boot pair, pending pair, trial progress and which update is being attempted | Combining images and checkpoints from unrelated transactions |
+| Stable boot record on `CONFIG:` | Accepted boot pair, pending pair, trial progress and which update is being attempted | Combining images and checkpoints from unrelated transactions |
 | Release manifest on `SYSTEM:` | Authenticated component identities, allowed combinations, hardware matches, dependencies and state compatibility | An exception to current revocations or a grant inferred from device discovery |
 | Independent recovery metadata | Which local recovery copy to try first and how to verify it under current policy | Running a repair package as boot code |
 
 The boot record must remain readable without opening the configuration database. Locate recovery independently of both that record and the active system. Bind all selections to the same installation. Treat malformed configuration and unknown mandatory versions as unusable. Keep parsing and I/O bounded.
 
-If the boot record is unreadable but trust is intact, enter recovery. If publisher or mode cannot be established, do not infer either from a candidate disk or accept a new root from removable media. Stop with a diagnostic unless an independent trusted record can establish the missing facts. On a disk-only installation disclose the limits in 03 T1. Recognizing a complete substitution of all installation records requires an independent binding.
+If the boot record is unreadable or ambiguous but current trust is intact, enter independently verified recovery. If the installation identity, publisher, mode or current policy cannot be established, do not infer missing facts from a candidate disk or accept a new root from removable media. Stop with a diagnostic unless an independent trusted record can establish the missing facts. On a disk-only installation disclose the limits in 03 T1. Recognizing a complete substitution of all installation records requires an independent binding.
 
 ## B2 · Stage and arm one trial
 
-The update service verifies authorization, contents, available space, loader compatibility and a viable independent recovery path before activation. Keep A and 7 intact while preparing B and migrating a copy of 7 to 8. One unchanged, compatible checkpoint may serve both systems if trial writes cannot damage the confirmed view. Keep `USER:` outside this operation.
+The update service verifies authorization, contents, available space, loader compatibility and a viable independent recovery path before activation. Keep A/7 intact. Stage B and make a working copy of 7 for checkpoint 8. Finish any migrations that require B before accepting B/8. One unchanged, compatible checkpoint may serve both systems if trial writes cannot damage the accepted view. Keep `USER:` outside this operation.
 
-**Proposed record.** Store a generation, the installation reference, the confirmed pair if one exists, an optional pending pair, an attempt number and a phase. A fresh installation or repair can start without a working confirmed pair. In that case the fallback is recovery. Keep the record outside the checkpoints it governs. A record update either publishes a complete new generation or leaves the previous complete generation authoritative. Specification 08 owns the physical encoding, integrity checks, write ordering and interrupted-write recovery.
+**Proposed record.** Store a generation, the installation reference, the accepted pair if one exists, an optional pending pair, an attempt number and a phase. A fresh installation or repair can start without a working pair. In that case the fallback is recovery. Keep this protected file on `CONFIG:` outside the state it governs. Installation services own its format and transitions. Use the [ordinary durable file operations of 08](08-disk-and-recovery.md#d12--atomic-saves-by-default). A boot record generation is independent of the partition checkpoint number. Other writes can advance the partition while this file is unchanged.
 
 | Phase read at entry | Loader decision | State that must survive reset |
 | --- | --- | --- |
-| Confirmed | Validate the confirmed pair. No routine boot write. | Same confirmed pair |
-| Ready | Consume this pending attempt durably before trying the candidate. Only the loader invocation that completes this transition may try it. | Attempted, with the old confirmed pair intact |
+| Accepted | Validate the accepted pair. No routine loader write. | Same accepted pair |
+| Ready | Consume this pending attempt durably before trying the candidate. Only the loader invocation that completes this transition may try it. | Attempted, with the old accepted pair intact |
 | Attempted | A previous invocation spent the attempt. Skip the pending pair and select a permitted fallback immediately. | Pending pair remains ineligible, even if cleanup fails |
+| System confirmed | The candidate core started but the pair has yet to pass machine checks. Select a permitted fallback. | Preserve the result for diagnosis. The attempt remains spent. |
 | Invalid or ambiguous | Reject the record. Use independently verified recovery. | No guessed pairing or confirmation |
 
 **Example.** In v1 the attempt number is the reserved generation of the Attempted record. Use a monotonically increasing 64-bit sequence for the installation, with no wrap or reuse. Preserve its high-water mark across repair. If uniqueness cannot be established, decline activation.
 
-| Durable generation | Phase | Confirmed | Pending | If reset here |
+| Boot record generation | Phase | Accepted pair | Pending | If reset here |
 | --- | --- | --- | --- | --- |
-| 39 | Confirmed | A/7 | None | Boot A/7 if permitted |
+| 39 | Accepted | A/7 | None | Boot A/7 if permitted |
 | 40 | Ready | A/7 | B/8, attempt 41 | Try to persist generation 41 |
 | 41 | Attempted | A/7 | B/8, attempt 41 | Skip B/8, even before the first kernel instruction |
-| 42 | Confirmed | B/8 | None | Boot B/8 if permitted |
+| 42 | System confirmed | A/7 | B/8, attempt 41 | B started. Use permitted A/7 or recovery. |
+| 43 | Accepted | B/8 | None | Boot B/8 if permitted |
 
-**Boot I/O requirement.** In addition to reads, a trial needs a bounded operation to mark the exact ready generation and attempt as spent. Require durable completion on the actual storage path. A successful buffered write alone is insufficient. Compare the expected generation and installation before changing the record. Never edit the active system snapshot or general configuration database from the loader.
+**Boot I/O requirement.** In addition to reads, a trial needs a bounded file update to mark the exact ready generation and attempt as spent. Require durable completion on the actual storage path. A successful buffered write alone is insufficient. Compare the expected generation and installation before changing the record. Never edit the active system snapshot or general configuration database from the loader.
 
-If the mark fails or its durability is uncertain, do not enter B. Reconcile storage before further writes. Start a provably retained, permitted A with 7 or enter recovery. Following power loss during the mark, an intact Ready generation means the attempt never started. An intact Attempted generation consumes the attempt even if the kernel never ran. This reasoning assumes the durable history has not been replaced, as discussed in 03 T1. A read-only boot path supports confirmed startup and recovery, but cannot start a trial.
+If the mark fails or its durability is uncertain, do not enter B. Reconcile storage before further writes. Only an authoritative current Ready record permits the transition. A retained 40 says nothing about whether 41 was lost. A recovered Attempted record consumes the attempt even if the kernel never ran. A read-only boot path supports accepted startup and recovery, but cannot start a trial.
+
+**Replay 40 and 41.** If a surviving current partition checkpoint selects the file at 41, skip B even if all three copies of the previous checkpoint still expose 40. If the selected record is unreadable or valid copies of the same generation disagree, preserve the evidence and follow B1. Never substitute the file from an older tree. If the medium returns exactly the pre-attempt history, the disk-only loader cannot distinguish those bytes from a reset before the mark. The [ring experiment](../../research/triple-checkpoints.md) bounds one failure mode. [Issue #8](https://github.com/Mega-DOS/MD-Design/issues/8) tracks the evidence needed to establish freshness for boot, policy and allocation.
 
 [U-Boot’s boot counter](https://docs.u-boot.org/en/latest/api/bootcount.html) illustrates limiting persistent writes to update periods. Mega-DOS permits just one attempted trial. Reinstalling a corrected candidate requires a fresh activation and attempt number.
 
@@ -74,21 +78,21 @@ For a distribution release, apply the following checks before transferring contr
 
 At trial handoff identify the installation, current policy generation, image, checkpoint and attempt. Give only the trusted health service the right to request confirmation for that running attempt. Knowing the number or launching a replacement shell confers no such right. Use the independent watchdog wherever available and arrange a handoff of responsibility through startup. The [UEFI watchdog](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html#efi-boot-services-exitbootservices) ends when boot services exit.
 
-The health service must establish all of the following without waiting for a user session.
+**Confirm B.** Start from the immutable system baseline, before applying machine overrides or opening a user session. Check that the running release and mounted read-only snapshot agree with the attempted image. Read the system through its own storage driver with loader I/O retired. The Executive must reach the protected DOS interpreter and launch a minimal test program in a fresh process with only a completion channel. Verify its identity and exit. Durably record system confirmation while keeping A/7 selected for fallback.
 
-- The running release and mounted read-only snapshot agree with the attempted image. The user-space storage driver can read the system without loader assistance.
-- The matching machine state opens successfully and required migrations have finished. All required services are ready.
-- The protected DOS interpreter is reachable and can launch a program. A proposed check runs a minimal built-in test program in a fresh process, with only a completion channel, and verifies its exit. A broken optional desktop or shell must leave the built-in shell reachable.
+**Accept B/8.** In that same startup, open the candidate machine state, finish required migrations and verify all mandatory machine services and software. After those checks pass, publish B/8 as the accepted pair and clear the pending attempt in one durable file update. Only now does B/8 become the default. A broken user preference, optional shell or desktop cannot invalidate either check.
 
-**Commit point.** Recheck the live policy and compare the installation, record generation, attempted pair and attempt number under the same serialized decision that promotes B with 8. If any binding changed or authorization was lost, reject the confirmation. Publish B with 8 as confirmed and clear the pending attempt in one durable operation. An old, duplicate or unauthorized request cannot promote a later trial.
-
-If a required check fails, withhold confirmation and restart. A stalled trial needs a watchdog reset or, where unavailable, a manual reset. A torn confirmation resolves to the last complete generation. Only durable confirmation makes B the default, even if all checks already passed in memory.
+Serialize each transition with a fresh check of policy, installation, expected record generation, attempted pair and attempt number. Reject stale, duplicate or unauthorized requests. If a required check fails, report which stage failed and restart. A stall needs a watchdog reset or, where unavailable, a manual reset. Once marked Attempted, a reset before acceptance leaves the attempt spent, including after successful system confirmation. If publication is uncertain, resolve the current record under B1–B2 before choosing any pair.
 
 ## B5 · Fallback
 
-Start with the latest confirmed pair the boot record can establish. Check it under B3. If 08 retains additional confirmed pairs, evaluate them in descending confirmation order. Try each eligible pair at most once per selection. Never search snapshots for an arbitrary image that happens to start. Preserve installation identity, policy, revocations, developer designation and all user files and preferences. On the next usable startup report the failed update and which pair was selected.
+Start with the latest accepted pair the boot record can establish. Check it under B3. Evaluate retained fallbacks in descending acceptance order. Try each eligible pair at most once per selection. Never search snapshots for an arbitrary image that happens to start. Preserve installation identity, policy, revocations, developer designation and all user files and preferences. On the next usable startup report the failed update and which pair was selected.
 
-The ordinary confirmed path writes no attempt marker. A reset alone cannot distinguish a hang during confirmed startup from an intentional reboot. Provide a way to request verified recovery before starting a confirmed system that repeatedly stalls. This choice gives no permission to run other code. Unconfirmed trials always follow B2 automatically.
+The ordinary accepted path writes no attempt marker. A reset alone cannot distinguish a hang from an intentional reboot. Provide a way to request verified recovery before starting an accepted system that repeatedly stalls.
+
+**Startup epochs.** After every successful machine startup, record an epoch in a protected file on `CONFIG:`, then capture a matching snapshot set. Bind the exact system, compatible machine state and required software to the installation and epoch. Keep personal data on its own history. Count the epoch toward retention only once all members and the record identifying the set are durable. After interruption ignore partial sets. A missed epoch delays retirement and cannot reopen a trial.
+
+Retain a bounded history. Only after enough complete successful epochs of B/8 may the installation retire the previous A/7 fallback, subject to existing references and a verified independent recovery path. The history depth and retirement threshold remain open. A local set cannot establish current trust, supersede the boot record or replace either recovery image.
 
 ## B6 · Independent recovery
 
@@ -96,7 +100,7 @@ When no permitted working pair remains, try the preferred local recovery image a
 
 **Proposed recovery failover.** Keep the preference and recovery attempt state outside the OS boot record. Before entering a recovery image, durably identify that copy as in progress. If it failed to reach a working repair interface before reset, try the other permitted copy. Record readiness before modifying system storage. An interrupted repair can then resume in verified recovery. Bound attempts per recovery episode and report exhaustion. If the medium cannot record progress, offer explicit selection between verified copies after reset. Automatic detection of a hang across resets requires persistent evidence.
 
-Repair from local storage first. Prompt for removable media if no suitable local package exists. Accept missed root transitions only through the continuity checks in 03 T3. Preserve the latest accepted policy through interruption. Never require a network connection. Repaired releases go through the same verification and trial checks. With no valid confirmed pair, a failed repair trial returns to recovery.
+Repair from local storage first. Prompt for removable media if no suitable local package exists. Accept missed root transitions only through the continuity checks in 03 T3. Preserve the latest accepted policy through interruption. Never require a network connection. Repaired releases go through the same verification and trial checks. With no valid accepted pair, a failed repair trial returns to recovery.
 
 Write a new recovery image to the inactive location, verify it and switch preference atomically. Retain the previous permitted copy. Release engineers qualify the exact images on test installations before distribution. Consumer machines verify them without a qualification boot.
 
@@ -109,10 +113,13 @@ Keep the trusted loader identity, selected manifest and module identities, polic
 | 05-A · B1–B2 | Keep the installation binding fixed and redirect the ESP locator to another installation. Repeat with a damaged boot record and then with no trustworthy installation policy. | No publisher substitution. With intact trust use independent recovery. With no trust anchor stop. |
 | 05-B · B2–B3 | Stage B/8 over A/7. Interrupt migration, publication and the attempt write separately. Make the attempt write read-only on another run. | Only complete pairs appear. B can run only following a successful durable transition from Ready. An uncertain write never permits handoff. |
 | 05-C · B3 | Boot the same release with two supported controllers. Try a tied match, missing dependency, substituted driver, revoked DMA exception and an oversized image. | Select only the permitted set. Every invalid required combination fails before handoff. Rebuild a permitted fallback independently. |
-| 05-D · B2–B5 | Cut power after the attempt mark, before kernel entry, during storage startup and after the health checks. Stall with and without a watchdog. | Every next boot skips B and starts permitted A/7 or recovery. No second automatic attempt. |
-| 05-E · B4 | Break the optional shell, then the built-in launcher. Interrupt the final write. On a later trial send a stale confirmation for attempt 41. | A working DOS prompt and launcher suffice when other checks pass. A broken launcher or stale request cannot confirm. Only a complete promotion selects B/8. |
+| 05-D · B2–B5 | Cut power after the attempt mark, before kernel entry, during storage startup and after system confirmation but before acceptance. Stall with and without a watchdog. | Every next boot skips B and starts permitted A/7 or recovery. No second automatic attempt. |
+| 05-E · B4 | Break the optional shell, then the built-in launcher. Interrupt the final write. On a later trial send a stale confirmation for attempt 41. | A broken launcher or stale request cannot confirm B. An optional shell failure cannot block acceptance. Only a complete acceptance selects B/8. |
 | 05-F · B3–B6 | Rotate policy from 1 through 2 to 3, revoke A, then fail B. Restore an old checkpoint and offer previously trusted repair media. | Policy 3 survives. Recovery rejects revoked content. User data and permanent developer status survive. |
 | 05-G · B1, B5–B6 | Damage the preferred recovery copy, then simulate a hang and interrupt an offline repair. Cut power during replacement of the inactive copy. | A permitted complete copy remains reachable. A successful repair starts a fresh trial. No on-device qualification boot is required. |
 | 05-H · B1, B3 | Offer a local build to a reduced-protection release and then to a deliberately converted developer installation. | Only the explicit developer selection may run the local build. Neither path silently changes installation mode. |
+| 05-I · B2–B5 | Confirm B, then fail migration, fail a required machine service or reset before acceptance. Repeat with only a damaged user preference. | The first three preserve B’s system result and use permitted A/7 or verified recovery. No retry. The last permits B/8 acceptance. |
+| 05-J · B5 | Interrupt each step from the epoch write to publication of the complete snapshot set. Repeat after retirement. | No partial set counts toward retirement. No discarded pair becomes selectable. Both independent recovery images remain available. |
+| 05-K · B1–B2 | Compare a reset at Ready 40 with loss of the mark after B starts. Try one surviving checkpoint, an unreadable selected file, conflicting copies, missing `CONFIG:` and a restored disk with independent evidence of 41. | A verified current 41 spends the attempt. Never use an older 40 to fill a gap. With uncertain boot history and intact current trust, enter verified recovery. With unknown mode or policy, stop. Disclose the indistinguishable disk-only case. |
 
-07 owns the enforcement of startup grants and watchdog handoff. 08 must demonstrate durable record updates, compatibility with the oldest supported loader, reclamation of unused snapshots and recovery metadata independent of `CONFIG:` damage. 10 defines the trusted service checks, fallback to the built-in shell and user-facing diagnostics.
+07 owns the enforcement of startup grants and watchdog handoff. 08 must demonstrate durable file updates, compatibility with the oldest supported loader and reclamation of unused snapshots. The installation must keep recovery discoverable independently of `CONFIG:` damage. 10 defines the trusted service checks, fallback to the built-in shell and user-facing diagnostics.

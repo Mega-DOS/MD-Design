@@ -82,7 +82,7 @@ Finish policy selection and all boot storage operations before retiring platform
 | Byte offset | Fields in order | Meaning |
 | --- | --- | --- |
 | 16, 20 | `u32 region_count, module_count` | Region table follows the header. Module table follows the regions. |
-| 24, 26, 28 | `u16 path, flags` and `u32 reason` | Path 1 confirmed, 2 trial, 3 recovery, 4 local developer image. Flag bits 0, 1 and 2 report developer installation, reduced protection and armed independent watchdog. |
+| 24, 26, 28 | `u16 path, flags` and `u32 reason` | Path 1 accepted pair, 2 trial, 3 recovery, 4 local developer image. Flag bits 0, 1 and 2 report developer installation, reduced protection and armed independent watchdog. |
 | 32, 40 | `u64 installation, policy_generation` | Current installation and accepted trust policy. |
 | 48, 56, 64 | `u64 image, checkpoint, attempt` | Selected image and matching state. Recovery identifies its own image and has checkpoint zero. Only a trial carries a nonzero attempt. |
 | 72, 80, 88 | `u64 tree_pa, tree_bytes, watchdog_deadline` | Bounded device tree and absolute physical timer deadline in ticks, zero if unarmed. |

@@ -258,13 +258,16 @@ A checked operation must validate the generation, bounds and element boundary be
 | 1 | Supervisor | Redeem the authorized startup recipes. Include enough launch machinery in the handoff image to start the next services by verified reference. The supervisor needs neither the drivers’ device registers nor the right to confirm a release. |
 | 2 | Console driver, console service and storage driver | Establish independent paths for console I/O and block I/O. The console can report a storage failure without loading an error catalog from disk. |
 | 3 | File service | Read a known block through the storage driver with loader I/O retired. Verify the mounted system snapshot. Use the verified selection to load remaining services under [05 B3](05-boot-policy.md#b3--decide-which-bytes-may-execute). |
-| 4 | Object manager and machine state service | Establish the trusted system roots from the selected boot pair. Open the corresponding state checkpoint and finish required migrations. Prepare the built-in shell’s namespace from explicit grants. |
+| 4 | Object manager | Establish the trusted system roots from the selected snapshot. Prepare the built-in shell’s namespace from explicit grants and the immutable baseline. |
 | 5 | Program launcher | Use the trusted system reference to start the protected command interpreter. Demonstrate the console path and launch a fresh process through the interpreter. |
-| 6 | Health service | Check the required services and the running boot pair. On a trial, request confirmation only for this attempt under [05 B4](05-boot-policy.md#b4--confirm-only-the-running-attempt). |
+| 6 | Health service | Verify the immutable core. On a trial, confirm only the running system and attempt under [05 B4](05-boot-policy.md#b4--confirm-only-the-running-attempt). |
+| 7 | Machine state service and health service | Open the selected machine state, finish migrations and verify mandatory software and services. Only the health service may then request acceptance of the trial pair. |
 
 **Reserved swap.** Steps 1–3 run entirely in RAM. After step 3 the supervisor may start the pager with an explicit grant to [reserved extents in the VM subvolume](08-disk-and-recovery.md#vm-subvolume). Keep its dependencies resident and satisfy [07 K3](07-microkernel-and-hal.md#k3--memory-and-authority) before admitting work against that space. If paging cannot start, report the reason and continue within RAM where possible. The same health checks still apply.
 
-The health check must work without a user signing in or typing a command. Try a small test program with only a completion channel. Check its identity and exit. Printing a prompt alone cannot establish that launching works. If a required check fails, leave the trial unconfirmed and follow 05. A broken optional shell or desktop must leave the protected interpreter reachable.
+The health check must work without a user signing in or typing a command. Try a small test program with only a completion channel. Check its identity and exit. Printing a prompt alone cannot establish that launching works. If a required check fails, withhold pair acceptance and follow 05. Report whether the immutable core or machine setup failed. A broken optional shell or desktop must leave the protected interpreter reachable.
+
+**Configuration order.** The system supplies the as-shipped baseline. Machine settings, driver configuration, required services and shared software registrations stay with the machine. Personal settings travel with `USER:`. Allow each layer to extend or override defaults within its authority. Protect the minimum required for Executive startup and user entry. A user cannot disable mandatory machine services or change machine state without administrative authority. Bring up the personal environment only after machine readiness.
 
 ### Proposed resident services
 

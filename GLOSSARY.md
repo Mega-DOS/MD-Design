@@ -408,7 +408,7 @@ A **system snapshot** and the compatible **state checkpoint** selected together 
 
 **Boot record**
 
-The small, stable record of the confirmed **boot pair**, any pending pair and the status of a **trial**.
+The small, stable record of the accepted **boot pair**, any pending pair and the status of a **trial**.
 
 **Release manifest**
 
@@ -420,11 +420,15 @@ The loader’s description of the selected boot target, memory in use and startu
 
 **Trial**
 
-The first unconfirmed startup of a proposed system and state pair. Confirmation requires a usable base system.
+The one permitted startup attempt for a candidate update. Confirming the **system snapshot** establishes that the immutable core starts. Accepting the **boot pair** also requires working machine state.
+
+**Startup epoch**
+
+An installation’s record of a successful startup with an accepted **boot pair**. A completed snapshot set for that epoch can support local recovery.
 
 **Rollback**
 
-Automatic selection of a previously confirmed and still permitted **system snapshot** and matching **state checkpoint**.
+Automatic selection of a previously accepted and still permitted **boot pair**.
 
 **Recovery**
 

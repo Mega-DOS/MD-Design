@@ -16,7 +16,7 @@ A fresh installation establishes an identity, the chosen distribution’s initia
 | --- | --- | --- |
 | Installation identity and permanent developer designation | Yes | Installation and explicit developer conversion |
 | Current distribution root policy and known revocations | Yes | Verified policy transitions under T3 |
-| Confirmed and pending system and state pairs, trial status | Stable boot record governs selection | Trusted update, loader and health services within their respective roles |
+| Accepted and pending system and state pairs, trial status | Stable boot record governs selection | Trusted update, loader and health services within their respective roles |
 | System software and matching machine state | Revert together when permitted | Authorized system snapshot and compatible state checkpoint |
 | Documents and personal preferences | Keep the latest user data | Ordinary user access controls |
 
@@ -67,20 +67,21 @@ Release immutability governs replacement authority. [06 C1](06-base-languages.md
 
 ## T5 · Trust during activation
 
-Use a stable boot record on `CONFIG:` outside the checkpoints it selects. It identifies the confirmed and pending pairs independently of the configuration database schema. Verify a release before activation and check it against current trust policy at every boot. A boot record alone can never authorize an image.
+Use a stable boot record on `CONFIG:` outside the checkpoints it selects. It identifies the accepted and pending pairs independently of the configuration database schema. Verify a release before activation and check it against current trust policy at every boot. A boot record alone can never authorize an image.
 
-**Worked example.** The stable loader initially selects snapshot A on `SYSTEM:` with checkpoint 7 on `CONFIG:`. The updater stages B on the same system partition and migrates a copy of 7 to 8. A compatible update can reuse a checkpoint. The ESP loader remains in place for ordinary system updates.
+**Worked example.** The stable loader initially selects snapshot A on `SYSTEM:` with checkpoint 7 on `CONFIG:`. The updater stages B on the same system partition and prepares 8 from a copy of 7. A compatible update can reuse a checkpoint. The stable disk loader remains in place for ordinary system updates.
 
 | Event | Required result |
 | --- | --- |
 | Staging or migration fails before activation | Preserve the last complete permitted pair. Never start a mixture of A and B. |
-| The loader rejects B before handoff | Immediately try the last permitted confirmed pair with its own manifest. If none works, enter independent recovery. |
-| A trial begins | Preserve the confirmed pair. Before transferring control, durably record the attempt or skip the trial if that cannot be done. |
-| Power fails during an attempted, unconfirmed trial | On the very next boot use the last permitted confirmed pair. Never automatically retry B. |
-| The trusted health service confirms B with 8 | Make the pair the default only when confirmation is durable. |
-| A failure requires fallback but A has been revoked | Use another permitted confirmed pair if one exists. Otherwise start independent recovery. |
+| The loader rejects B before handoff | Immediately try the latest accepted pair still permitted by policy with its own manifest. If none works, enter independent recovery. |
+| A trial begins | Preserve the accepted pair. Before transferring control, durably record the attempt or skip the trial if that cannot be done. |
+| Power fails after the attempt but before acceptance | On the very next boot use the latest accepted pair still permitted by policy. Never automatically retry B. |
+| The health service confirms B | Keep A/7 as the fallback through machine migration and mandatory service checks. |
+| The health service accepts B/8 | Make the pair the default only when acceptance is durable. |
+| A failure requires fallback but A has been revoked | Use another accepted pair that policy permits if one exists. Otherwise start independent recovery. |
 
-Require a usable base system before confirmation. The expected release must be running with accessible system storage, correct state and successful required migrations. Essential services must be ready and the protected DOS interpreter must be available and able to launch programs. No user interaction is necessary. A failed replacement shell or desktop alone must not invalidate an otherwise healthy trial.
+Under [05 B4](05-boot-policy.md#b4--confirm-only-the-running-attempt), confirm the immutable core using the expected release, independent system storage access and the protected DOS interpreter’s ability to launch programs. Accept the pair separately after required machine migrations and service checks succeed. Both decisions precede the user session. A failed replacement shell or desktop alone must not invalidate an otherwise healthy trial.
 
 After rollback, report the incomplete update and preserve the latest `USER:` files and preferences. Automatic rollback is required with or without watchdog hardware. A complete freeze may require a manual reset where the hardware cannot reset itself.
 
@@ -90,7 +91,7 @@ Maintain two independently verified local recovery images. Write and verify a re
 
 When no permitted working system pair remains, start independent recovery. If the preferred copy fails, try the other permitted copy. If neither is usable, report the failure and refuse unverified execution. Repair from local storage or prompt for removable media when no usable local package remains. Apply T3 to both sources without network access. Preserve user files, publisher, identity and developer status during repair.
 
-**Proposed update safeguard.** Before activating a planned trust change, establish a recovery path valid under the new policy. Exercise this with both a revoked release and a revoked old recovery image. Specification 08 owns interruption ordering and the detailed recovery-media procedure.
+**Proposed update safeguard.** Before activating a planned trust change, establish a recovery path valid under the new policy. Exercise this with both a revoked release and a revoked old recovery image. Use the recovery procedure in [05 B6](05-boot-policy.md#b6--independent-recovery) and the durable publication rules in 08.
 
 ## Acceptance cases
 
@@ -104,6 +105,6 @@ Record the installation identity, mode, active trust version, selected system an
 | 03-D · T4 | Compare release and developer build inputs, link maps and packaged components. Run DOS inspection in the release. | Monitor implementation and entry points are absent from the release. Inspection still reports resource use without transferring rights. |
 | 03-E · T4 | Replace an approved storage driver with a different build and remove hardware isolation. Roll back to a release with no exception. | Keep DMA disabled in both cases. Writable state cannot carry approval from one release to another. |
 | 03-F · T3, T5–T6 | Corrupt a staged module before handoff. Repeat after a verified rotation revokes A and leaves no other permitted release. | B never starts. The first run starts A with 7. The second retains the new policy and starts independent recovery. |
-| 03-G · T5 | Interrupt the trial before and during confirmation. Repeat with a failed optional shell and a failed program launcher separately. | Durable confirmation selects B with 8. A failed launcher prevents confirmation. The optional shell alone cannot. An unconfirmed attempted trial falls back immediately. |
+| 03-G · T5 | Interrupt the trial before and during system confirmation and pair acceptance. Repeat with a failed optional shell and a failed program launcher separately. | Only durable acceptance selects B with 8. A failed launcher prevents confirmation. Failure of the optional shell alone cannot prevent confirmation. An attempt interrupted before acceptance falls back immediately. |
 | 03-H · T3, T6 | Disconnect the network. Offer a revoked package, a foreign package and a permitted repair. Interrupt repair and each recovery-image switch. | Reject unauthorized media. A complete, permitted recovery copy can resume repair with user data and current policy intact. |
 | 03-I · T4 | As later VM work, restore a guest snapshot after its host job has ended. | Old handles grant no fresh access. Data already copied into the guest may remain. The host retains release status. |

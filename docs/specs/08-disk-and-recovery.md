@@ -18,7 +18,7 @@ When swap is enabled, use a [dedicated VM subvolume](#vm-subvolume) within an ex
 | --- | --- | --- |
 | EFI System Partition on UEFI machines | Stable disk loader and platform configuration | An ordinary update leaves both in place. |
 | Dedicated GPT partition on simpler platforms | The same loader behind a platform-specific first stage. Try a 16 MiB raw image. | Preserve the same loader boundary across updates. |
-| `SYSTEM:` | Immutable, read-only snapshots of system software | Stage the candidate alongside the confirmed snapshot on one partition. |
+| `SYSTEM:` | Immutable, read-only snapshots of system software | Stage the candidate alongside the accepted pair’s system snapshot. |
 | `CONFIG:` | Machine-wide state, its checkpoints and the stable boot record | Migrate state separately. Keep the boot record outside the checkpoints it selects. |
 | `USER:` | Personal files, projects and preferences | Keep the latest durable data through trial, rollback and repair. |
 | Two local recovery partitions | One independently verifiable recovery image per partition | Replace and verify the inactive copy before switching preference. Preserve a permitted fallback. |
@@ -57,11 +57,11 @@ Treat every slot as empty at boot and prevent exposure of stale contents on reus
 
 ## D3 · What must survive interruption
 
-In [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial), A/7 is confirmed and B/8 is the candidate. Finish writing snapshot B and checkpoint 8 before publishing a boot record that selects them for trial. Keep A/7 intact. After a reset the loader must see a complete permitted pair or take the independent recovery path. It must never assemble a pair by choosing the newest entry on each partition.
+In [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial), A/7 is accepted and B/8 is the candidate. Finish writing snapshot B and checkpoint 8 before publishing a boot record that selects them for trial. Keep A/7 intact. After a reset the loader must see a complete permitted pair or take the independent recovery path. It must never assemble a pair by choosing the newest entry on each partition.
 
 The same distinction between a completed request and durable storage matters for a single document. If the storage driver fails during a save, [07 K7](07-microkernel-and-hal.md#k7--recovery-or-system-stop) requires the editor to preserve uncertainty. A restarted driver alone cannot prove which version reached the medium. Use the [save receipt](#save-receipts) for the specific attempt.
 
-The physical design still needs to specify record placement and validation, storage ordering and flush requirements, interrupted saves, reclamation of unused snapshots and independent recovery metadata. The oldest supported loader must still be able to start a permitted fallback and find both recovery copies.
+The physical design still needs to specify storage ordering and flush requirements, interrupted saves and reclamation of unused snapshots. Installation services own the placement and validation of independent recovery records. The oldest supported loader must still be able to start a permitted fallback and find both recovery copies.
 
 ## D4 · Projecting properties from typed streams
 
@@ -416,7 +416,7 @@ The storage research covers [space costs and device limitations](../../research/
 
 | Case | Exercise | Required observation |
 | --- | --- | --- |
-| 08-A · D1, D3 | Stage B/8, save a source edit and a personal preference, then interrupt the unconfirmed trial. | If still permitted, A/7 returns with both durable user changes intact. No A/8 or B/7 pairing appears. |
+| 08-A · D1, D3 | Stage B/8, save a source edit and a personal preference, then interrupt the attempted trial before acceptance. | If still permitted, A/7 returns with both durable user changes intact. No A/8 or B/7 pairing appears. |
 | 08-B · D1 | Make the configuration database unreadable, then repeat with the entire partition unavailable and an independent trust record intact. | The first fault leaves the boot record readable. The second still permits discovery and independent verification of recovery. |
 | 08-C · D2 | Run both offline builds with only single-stream file support. Measure a small source file’s metadata, I/O and resident memory. | The toolchain and rebuilt loader work without richer object services. Report the cost of the plain file separately. |
 | 08-D · D3 | Interrupt a document save after delivery and before the editor receives its result. Restart the driver if safe. | No automatic duplicate write or false success. Only the matching durable receipt confirms this save through a status query. |
