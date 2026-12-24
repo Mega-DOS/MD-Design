@@ -61,15 +61,16 @@ def compare(gen, stage, visible, stale, stats):
             row['early ack rewind'] += 1
 
 
-def exercise(image, gen, before, saved, stats):
+def exercise(image, gen, before, saved, stats, evaluate=compare):
     targets = image.targets(image.bases, gen)
+    copies = len(targets)
     cp = image.get(targets[0])
     slots = sorted(image.slots)
     clean = {b: image.get(b) for b in slots}
     assert all(clean[b] == cp for b in targets)
     assert set(targets).isdisjoint(image.targets(image.bases, gen-1))
     records = {}
-    for stage in range(7):
+    for stage in range(2 * copies + 1):
         touched = set()
         for i, b in enumerate(targets):
             data = before[b]
@@ -86,10 +87,10 @@ def exercise(image, gen, before, saved, stats):
         stale = [image.decode_checkpoint(b, before[b] if b in touched else saved[b], records)
                  for b in slots]
         assert max(visible) == image.select()[0] == (gen if stage >= 2 else gen-1)
-        compare(gen, stage, visible, stale, stats)
+        evaluate(gen, stage, visible, stale, stats)
     # Keep deliberate repair writes separate from normal publication traffic.
     normal_writes = image.writes.copy()
-    # Read each possible sole survivor, interrupt repair twice and remount.
+    # Read each possible sole survivor, interrupt each repair and remount.
     for survivor in targets:
         for b in targets:
             image.put(b, cp if b == survivor else before[b])
@@ -102,9 +103,9 @@ def exercise(image, gen, before, saved, stats):
         assert all(image.get(b) == cp for b in targets)
         for i, token in enumerate(image.selectors):
             image.read(i, token)
-    assert sum((image.writes-normal_writes).values()) == 6
+    assert sum((image.writes-normal_writes).values()) == copies * (copies - 1)
     image.writes = normal_writes
-    # Same-generation contradiction even with two identical siblings.
+    # Same-generation contradiction even with identical siblings.
     bad = model.encode(0xffffffff, gen, b'conflict')
     image.put(targets[0], bad)
     try:
@@ -114,7 +115,7 @@ def exercise(image, gen, before, saved, stats):
     else:
         raise AssertionError('accepted conflicting checkpoint')
     image.put(targets[0], cp)
-    # All three stale targets reproduce the entire pre-publication ring.
+    # All stale targets reproduce the entire pre-publication ring.
     for b in targets:
         image.put(b, before[b])
     assert all(image.get(b) == before[b] for b in slots)

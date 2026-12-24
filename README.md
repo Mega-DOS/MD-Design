@@ -61,9 +61,9 @@ Third-party materials retain their own licenses and attribution notices.
 
 ## Storage experiments
 
-The [disk draft](docs/specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) uses [three checkpoint copies](research/triple-checkpoints.md), [selective metadata replication](research/metadata-redundancy.md), [background scrubbing and adaptive reclamation](research/selective-scrubbing.md). See the [flash fault assessment](research/flash-replica-risk.md) for what one device can lose. Run these Python 3 host models from the repository root. The scripts use the [MIT License](scripts/LICENSE).
+The [disk draft](docs/specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) compares [four checkpoint copies and doubled metadata](research/quad-checkpoints.md) with [three checkpoint copies](research/triple-checkpoints.md) and [selective metadata replication](research/metadata-redundancy.md). Both use [background scrubbing and adaptive reclamation](research/selective-scrubbing.md). See the [flash fault assessment](research/flash-replica-risk.md) for what one device can lose. Run these Python 3 host models from the repository root. The scripts use the [MIT License](scripts/LICENSE).
 
-Compare the original two-copy checkpoint design with the current proposal on sparse 1 GiB images. The scrub model also projects write counts through 8 TiB.
+Compare the original two-copy checkpoint design with the three-copy baseline on sparse 1 GiB images. The scrub model also projects write counts through 8 TiB.
 
 ```sh
 python3 -B scripts/model-ring-faults.py
@@ -79,7 +79,7 @@ python3 -B scripts/model_rings.py
 python3 -B scripts/model-banks.py
 ```
 
-These commands require a host filesystem supporting 16 TiB sparse files. The sparse runs move the small workload to large offsets. The large and metadata models also calculate full-image reclamation by ranges.
+These commands require a host filesystem supporting 16 TiB sparse files. The four-copy experiment also tests a 32 GiB image, rejects the wider placement on undersized partitions and [reopens both layouts without either VPB](research/quad-checkpoints.md#entry-without-either-vpb). The sparse runs move the small workload to large offsets. The large and metadata models also calculate full-image reclamation by ranges.
 
 ```sh
 python3 -B scripts/model-banks.py --large
@@ -87,6 +87,7 @@ python3 -B scripts/model-large.py
 python3 -B scripts/model-ring-faults.py --large
 python3 -B scripts/model-triples.py --large
 python3 -B scripts/model-metadata.py
+python3 -B scripts/model-quads.py
 ```
 
 ## Logo artwork

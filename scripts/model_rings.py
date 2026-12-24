@@ -1,10 +1,51 @@
 #!/usr/bin/env python3
 """Checkpoint placement experiment. Co-authored by Mega-DOS contributors and OpenAI Codex."""
 from collections import Counter
-from struct import pack_into, unpack_from
+from struct import Struct, pack, pack_into, unpack_from
+from typing import NamedTuple
 from zlib import crc32
 
 BLOCK = 4096
+WIDE_MIN = 32 << 30
+
+# Two advisory extensions. Neither checksum covers the discovery prefix.
+GUIDE_OFFSET = 512
+CLOSE_OFFSET = 1024
+GUIDE = Struct('<8sQ6I')
+
+
+class WriteGuide(NamedTuple):
+    # Sizes and offsets are bytes. A zero size denotes no preference.
+    preferred_write: int
+    write_offset: int
+    discard_granularity: int
+    discard_offset: int
+    slab_size: int
+    banks_per_ring: int
+
+
+def checked(data):
+    return data + pack('<I', crc32(data))
+
+
+def write_guide(header, incarnation, guide):
+    data = checked(GUIDE.pack(b'MDGUIDE1', incarnation, *guide))
+    header[GUIDE_OFFSET:GUIDE_OFFSET+len(data)] = data
+
+
+def read_guide(header, incarnation):
+    data = header[GUIDE_OFFSET:GUIDE_OFFSET+GUIDE.size+4]
+    if len(data) != GUIDE.size+4 or checked(data[:-4]) != data:
+        return None
+    tag, volume, *values = GUIDE.unpack_from(data)
+    if tag != b'MDGUIDE1' or volume != incarnation:
+        return None
+    return WriteGuide(*values)
+
+
+def close_mark(incarnation, generation, checkpoint):
+    # Evidence for these exact checkpoint bytes, never a generation selector.
+    return checked(pack('<8sQQ4s', b'MDCLOSE1', incarnation, generation, checkpoint[-4:]))
 
 
 def rings(length):
@@ -19,8 +60,17 @@ def pair(bases, generation):
                  for i in (generation % 2, generation % 2 + 2))
 
 
-def prefix(sector, count, span=0):
-    # Experimental layout version 1. Addresses and lengths in filesystem blocks.
+def checkpoint_addresses(length, layout):
+    """Version 1 records four run starts. Version 2 records 32 separate slots."""
+    if layout == 1:
+        return rings(length)
+    if layout == 2 and length % BLOCK == 0 and length >= WIDE_MIN:
+        return tuple(length // BLOCK * i // 64 for i in range(1, 64, 2))
+    raise ValueError('unsupported layout or extent')
+
+
+def prefix(sector, count, span=0, *, layout=1):
+    # Experimental layout. Addresses and lengths in filesystem blocks.
     raw = bytearray(512)
     raw[3:11] = b'MEGA-DOS'
     pack_into('<HB', raw, 11, sector, BLOCK // sector)
@@ -28,7 +78,8 @@ def prefix(sector, count, span=0):
     raw[108] = sector.bit_length() - 1
     raw[109] = (BLOCK // sector).bit_length() - 1
     length = sector * count
-    pack_into('<I4Q3Q', raw, 112, 1, *rings(length), 1, length//BLOCK//2, span)
+    addresses = checkpoint_addresses(length, layout)
+    pack_into(f'<I{len(addresses)}Q3Q', raw, 112, layout, *addresses, 1, length//BLOCK//2, span)
     pack_into('<I', raw, 508, crc32(raw[:508]))
     return raw
 
@@ -37,7 +88,7 @@ class DamagedPrefix(ValueError):
     """Unreadable copy. Other format or geometry errors must propagate."""
 
 
-def discover(raw, length):
+def discover(raw, length, *, layout=1):
     if len(raw) != 512 or crc32(raw[:508]) != unpack_from('<I', raw, 508)[0]:
         raise DamagedPrefix("invalid VPB checksum")
     sector, unit = unpack_from('<HB', raw, 11)
@@ -46,12 +97,13 @@ def discover(raw, length):
             or sector * unit != BLOCK or count * sector != length
             or sector != 1 << raw[108] or unit != 1 << raw[109]):
         raise ValueError('inconsistent volume geometry')
-    version, *locations = unpack_from('<I4Q3Q', raw, 112)
-    bases = tuple(locations[:4])
-    first, second, span = locations[4:]
-    if (version != 1 or bases != rings(length) or first != 1
+    expected = checkpoint_addresses(length, layout)
+    version, *locations = unpack_from(f'<I{len(expected)}Q3Q', raw, 112)
+    bases = tuple(locations[:-3])
+    first, second, span = locations[-3:]
+    if (version != layout or bases != expected or first != 1
             or second != length//BLOCK//2 or first+span > bases[0]
-            or second+span > bases[2]):
+            or second+span > bases[len(bases)//2]):
         raise ValueError('inconsistent placement')
     return bases, (first, second), span
 

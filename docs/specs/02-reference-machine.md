@@ -12,6 +12,7 @@ The smallest reference machine must let a person work while a program compiles. 
 
 - Target native 64-bit execution for the kernel, services and programs. A full MMU must provide independent address spaces, hardware privilege separation and page permissions. Development and reduced-protection releases have the same minimum.
 - Support preemptive scheduling, a timer, interrupt delivery, an interactive console and persistent block storage. Define how the loader discovers memory, reservations and devices. Account for the space needed by translation tables and device buffers.
+- Require flash storage for the running system on physical targets. Emulated block devices remain suitable for development. Rotating disks may work as additional storage. Optimizing for their seek and write patterns is outside the initial target.
 - Provide storage completion and ordering semantics sufficient for recoverable writes. Document how to make a write durable, detect failure and stop a device before retiring its buffers. Specification 08 defines the disk protocol.
 - Enforce the DMA rule in M5. Identify any protection the machine lacks. A port may run on larger hardware and exploit additional resources.
 

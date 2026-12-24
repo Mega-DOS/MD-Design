@@ -34,6 +34,8 @@ def valid(raw):
 
 class Image:
     targets = staticmethod(pair)
+    layout = 1
+    run_length = 4
 
     def __init__(self, file, banks):
         self.file = file
@@ -46,10 +48,13 @@ class Image:
         self.probes = 0
         self.probed = set()
         self.repair_cuts = 0
-        self.vpb = prefix(512, BLOCKS * PAGE // 512, span).ljust(PAGE, b'\0')
+        self.vpb = self.make_vpb(span)
         for block in self.header_locations():
             self.put(block, self.vpb)
         self.locate()
+
+    def make_vpb(self, span):
+        return prefix(512, BLOCKS * PAGE // 512, span, layout=self.layout).ljust(PAGE, b'\0')
 
     def header_locations(self):
         return (0, BLOCKS - 1)
@@ -60,7 +65,7 @@ class Image:
         for block in self.header_locations():
             try:
                 raw = self.get(block)[:512]
-                copies.add(discover(raw, BLOCKS * PAGE))
+                copies.add(discover(raw, BLOCKS * PAGE, layout=self.layout))
                 prefixes.add(raw)
             except DamagedPrefix:
                 continue
@@ -69,7 +74,10 @@ class Image:
         self.bases, self.tables, span = copies.pop()
         if span != self.banks * (LEAVES + DIRS):
             raise ValueError("unexpected allocator size")
-        self.slots = {b+i for b in self.bases for i in range(4)}
+        self.index_slots()
+
+    def index_slots(self):
+        self.slots = {b+i for b in self.bases for i in range(self.run_length)}
 
     def put(self, block, data):
         self.file.seek(block * PAGE)
@@ -97,17 +105,20 @@ class Image:
             raise ValueError("missing checkpoint or predecessor")
         return gen
 
-    def select(self):
-        # Ordered cuts only. No claim about subsequent loss of all newest copies.
+    def candidates(self):
         self.locate()
         choices = {}
         for block in self.slots:
             self.decode_checkpoint(block, self.get(block), choices)
+        return choices
+
+    def select(self):
+        # Ordered cuts only. No claim about subsequent loss of all newest copies.
+        choices = self.candidates()
         gen = self.newest(choices)
         return gen, choices[gen]
 
-    def mount(self):
-        gen, raw = self.select()
+    def load_checkpoint(self, gen, raw):
         self.gen = gen
         self.head, self.tail = unpack_from('<II', raw, 8)
         self.roots = list(unpack_from('<4I', raw, 16))
@@ -117,10 +128,18 @@ class Image:
             data = self.read(LEAVES + i, token)
             self.selectors.extend(unpack_from('<132I', data))
         self.dirty = set()
-        for block in self.targets(self.bases, gen):
-            if self.get(block) != raw:
-                self.writes[block] += 1
-                self.put(block, raw)
+
+    def mount(self):
+        gen, raw = self.select()
+        self.load_checkpoint(gen, raw)
+        missing = [b for b in self.targets(self.bases, gen) if self.get(b) != raw]
+        if missing:
+            self.repair_checkpoint(raw, missing)
+
+    def repair_checkpoint(self, raw, missing):
+        for block in missing:
+            self.writes[block] += 1
+            self.put(block, raw)
 
     def replica_blocks(self, index, bank):
         return tuple(base + index * self.banks + bank for base in self.tables)

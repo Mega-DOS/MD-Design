@@ -2,9 +2,9 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-The two-copy placement below documents the first prototype. [D14](../docs/specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) now uses three VPBs and [three copies per checkpoint](triple-checkpoints.md) in the same sixteen slots.
+The first prototype below used two checkpoint copies. [D2](../docs/specs/08-disk-and-recovery.md#d2--what-the-bootstrap-must-understand) keeps two VPBs for disk utilities. Native readers now [find the rings from geometry](quad-checkpoints.md#entry-without-either-vpb) in both the 16-slot and 32-slot layouts.
 
-**Planning research for [08 · Disk and recovery](../docs/specs/08-disk-and-recovery.md).** A Mega-DOS reader could identify a native volume from a small header at byte zero of its partition. The reader needs a known location before it can learn the filesystem block size. The rest of the metadata can move.
+**Planning research for [08 · Disk and recovery](../docs/specs/08-disk-and-recovery.md).** A disk manager can identify a native volume from a small header at byte zero of its partition. A native reader knows the 4 KiB block size and the supported placement rules.
 
 ## Which zero?
 
@@ -51,6 +51,23 @@ exFAT requires bytes 11–63 to be zero. Its requirement conflicts with the FAT 
 The host experiment puts a 32-bit layout version at byte 112, four 64-bit ring starts at 116, two allocator region starts at 148 and their common length at 164. Positions and lengths count 4 KiB blocks relative to the partition. Version 1 implies four banks per ring. The model CRC-32 at 508 covers the preceding 508 bytes. This tests placement, not the final D14 checksum encoding. In the 1 GiB four-bank run each allocator region occupies 2,128 blocks, starting at blocks 1 and 131,072.
 
 The stable map records actual locations and must agree with the formula. Reject unsupported layouts, disagreement or a changed extent before mutation. Future migration needs a versioned description of both maps and durable progress before any temporary exception to that check. The experiment implements no relocation.
+
+### Write preferences and clean close
+
+The [host model](../scripts/model-quads.py) tries two optional records in each 4 KiB VPB. Offsets here are relative to the start of **each copy**. Each record carries its own version tag, volume incarnation and checksum. A damaged extension leaves the 512-byte prefix usable.
+
+| Offset | Bytes | What a utility can report |
+|---|---:|---|
+| 512 | 44 | Preferred write size and offset, discard granularity and offset, slab size in bytes, then slots per ring |
+| 1,024 | 32 | Generation and checksum of the checkpoint recorded at clean close |
+
+**Writing.** A zero size means no preference. An offset specifies the first aligned byte relative to the partition. For example, if writes prefer 4 MiB at offset zero, try four consecutive free 1 MiB slabs starting on a 4 MiB boundary. Batch nearby asynchronous writes when convenient. Honor explicit synchronization immediately. These sizes illustrate one device profile. [Device reports vary](flash-allocation.md).
+
+**Discard.** Check current support, alignment, granularity and maximum length independently. Trim inward to cover only durably free ranges that have passed the [reuse test](../docs/specs/08-disk-and-recovery.md#reclaiming-shared-blocks). Hold them out of allocation until completion. Skip discard if the constraints are unknown.
+
+**Wear leveling.** Report the format’s rotation across four or eight slots per ring. Leave a healthy copy alone during a scrub. The guide describes how Mega-DOS spreads repeated writes across logical addresses. Only the device knows where those writes land on flash. After moving the volume, current device limits take precedence and the recorded ring placements stay fixed.
+
+**Clean close.** A simple utility can display the last close reported by each copy. A native reader can compare both with the independently selected checkpoint. Two matches mean that checkpoint was closed cleanly at least once. An interrupted update can leave the result unknown. Never skip a ring check because the close records agree.
 
 ## Four rings of four checkpoint banks
 

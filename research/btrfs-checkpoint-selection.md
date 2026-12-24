@@ -6,9 +6,9 @@
 
 ## Ordinary mount
 
-On a conventional, non-zoned device, the primary sits at **64 KiB** from the device start. The two additional offsets are **64 MiB** and **256 GiB**, where space permits. Linux calculates them by shifting 16 KiB left by 12 and 24 bits respectively. See the [primary constant](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/fs.h#L54), [offset calculation](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.h#L24-L41) and [write limits](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.c#L3485-L3540).
+On a conventional, non-zoned device, the primary sits at **64 KiB** from the device start. The two additional offsets are **64 MiB** and **256 GiB**, where space permits. Linux calculates them by shifting 16 KiB left by 12 and 24 bits respectively. See the [primary constant](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/fs.h#L58), [offset calculation](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.h#L24-L41) and [write limits](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.c#L3757-L3773).
 
-[Mount reads the selected device](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.c#L3030-L3050). Although [the reader compares generations](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.c#L3440-L3483), its loop runs only for mirror zero. The kernel comment explains why. Formatting the device with another filesystem could leave a distant Btrfs copy intact. Searching every mirror could mount the old filesystem.
+[Mount reads the selected device](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.c#L3242-L3282). Although [the reader compares generations](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/disk-io.c#L3696-L3723), its loop runs only for mirror zero. The kernel comment explains why. Formatting the device with another filesystem could leave a distant Btrfs copy intact. Searching every mirror could mount the old filesystem.
 
 ## Explicit recovery
 

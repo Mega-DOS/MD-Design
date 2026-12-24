@@ -314,11 +314,11 @@ A contiguous region of filesystem blocks used to guide placement and combine nea
 
 **Volume Parameter Block (VPB)**
 
-The stable identification and geometry record used to recognize a native volume and locate its checkpoints.
+A summary of a native volume’s identity, geometry and placement for disk utilities. The first and last blocks each hold a copy. Optional fields describe write preferences and the last checkpoint recorded at clean close. Only the checkpoint rings can lead a native reader to the current tree.
 
 **Checkpoint ring**
 
-A region whose banks take turns storing successive checkpoint copies.
+A set of deterministically located banks that take turns storing successive checkpoint copies. Native readers enter the filesystem through these rings.
 
 **Allocation group**
 

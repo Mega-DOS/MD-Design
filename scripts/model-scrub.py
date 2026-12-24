@@ -57,6 +57,8 @@ STAMP = PAGE - 4 - 8 - 8  # body, after the index and generation
 
 class ScrubImage(meta.ReplicaImage):
     """Keep a third table of just the selectors for the selective policy."""
+    incarnation = FORMAT
+
     def __init__(self, file, policy):
         self.policy = policy
         self.cursor = 0
@@ -77,7 +79,9 @@ class ScrubImage(meta.ReplicaImage):
             return blocks[:2]
         return blocks[:2] + (blocks[2] - self.banks * model.LEAVES,)
 
-    def encode_page(self, index, gen, data, incarnation=FORMAT):
+    def encode_page(self, index, gen, data, incarnation=None):
+        if incarnation is None:
+            incarnation = self.incarnation
         assert len(data) <= STAMP
         return model.encode(index, gen, data.ljust(STAMP, b'\0') + pack('<Q', incarnation))
 
@@ -95,7 +99,7 @@ class ScrubImage(meta.ReplicaImage):
 
     def matches(self, raw, index, version):
         return (model.valid(raw) and unpack_from('<II', raw) == (index, version)
-                and unpack_from('<Q', raw, 8+STAMP)[0] == FORMAT)
+                and unpack_from('<Q', raw, 8+STAMP)[0] == self.incarnation)
 
     def read(self, index, token):
         version, bank = divmod(token, self.banks)
