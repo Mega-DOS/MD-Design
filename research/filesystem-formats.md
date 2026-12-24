@@ -48,7 +48,7 @@ With 4 KiB data blocks, every GiB of fully allocated external user data has 262,
 
 ## AArch64 checksum options
 
-[08 D14](../docs/specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) specifies **CRC-32C (Castagnoli)** for metadata and user data. [Btrfs](https://btrfs.readthedocs.io/en/latest/Checksumming.html) uses it by default. It fits the integer register model of the [reference machine](../docs/specs/02-reference-machine.md#m2--aarch64-reference-configuration). The loader, recovery environment and filesystem can share test vectors and a small software implementation.
+[08 D14](../docs/specs/08-disk-and-recovery.md#d14--checksums-and-redundant-metadata) specifies **CRC-32C (Castagnoli)** for metadata and user data. [Btrfs](https://btrfs.readthedocs.io/en/latest/Checksumming.html) uses it by default. It fits the integer register model of the [reference machine](../docs/specs/02-reference-machine.md#m2--x86-64-reference-configuration). The loader, recovery environment and filesystem can share test vectors and a small software implementation.
 
 The [Cortex-A53 manual, table 4-49](https://documentation-service.arm.com/static/5e907590c8052b1608761100#page=102) reports CRC support even when the optional cryptography extension is absent. [Arm specifies](https://support.arm.com/documentation/ddi0602/2023-12/Base-Instructions/CRC32CB--CRC32CH--CRC32CW--CRC32CX--CRC32C-checksum-) this feature as optional in Armv8.0 and mandatory from Armv8.1.
 

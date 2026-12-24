@@ -6,7 +6,7 @@
 
 **DOS is the whole base operating system.** A person at the prompt can inspect the machine, edit a file, build a program and run it. The shell and the tools that ship with it give DOS much of its character. A user who replaces the shell or boots into a desktop is still running DOS.
 
-Keep the system as small as the work allows. Editing text should require no window system. Running a graphical program should bring in the services that program needs. The test for a new dependency is which user task would fail without it.
+Keep the system as small as the work allows. The [Stage 1 workstation](02-reference-machine.md#from-the-bootstrap-system-to-stage-1) should offer a text user interface and capable editors without a window system. Running a graphical program should bring in the services that program needs. The test for a new dependency is which user task would fail without it.
 
 You save `COPY.C`, start a build and continue editing. The compiler stops responding. You switch to the prompt, inspect the build, cancel it and return to your unsaved edit. What has to keep running for that to work?
 
@@ -14,7 +14,7 @@ You save `COPY.C`, start a build and continue editing. The compiler stops respon
 
 ## E1 · Who runs the machine
 
-The microkernel enforces isolation, grants, job commitments, scheduling and message delivery. The **Executive** supplies system services in user space. Each service runs in a separate EL0 process in the [Executive job](08-disk-and-recovery.md#d6--services-in-the-executive-job). A shared guarantee gives services a common memory budget. Each still needs its own grants to call a sibling or map a buffer.
+The microkernel enforces isolation, grants, job commitments, scheduling and message delivery. The **Executive** supplies system services in user space. Each service runs in a separate user process in the [Executive job](08-disk-and-recovery.md#d6--services-in-the-executive-job). A shared guarantee gives services a common memory budget. Each still needs its own grants to call a sibling or map a buffer.
 
 Executive services may use full C23 and [Objective-C23](06-base-languages.md#objective-c23-in-the-executive). Use ARC for local Objective-C ownership. Select critical services explicitly for static stack proofs. All services remain isolated and accountable for their resources. The built-in command interpreter is an ordinary user process outside the Executive. The [immutable release](03-installation-trust.md#t4--scope-of-trust) protects the copy available for startup and fallback. Its running instance receives only the grants provided at launch or explicitly granted later. A user can choose another everyday shell.
 
@@ -200,23 +200,9 @@ Check the mapping against the operation’s [safety and idempotency](https://www
 
 ### Protocols and Swift clients
 
-**Proposed mapping for full userland.** Define the meaning of each operation once. Use a C call over handles and bounded records, an Objective-C protocol on a local receiver and a Swift protocol with native result and error types. A Swift client can wrap a local Objective-C proxy where the port supports it or call the same C interface directly. Preserve the distinction between transport failure and service refusal. Exchange only the versioned records and grants across processes. Keep language-specific dispatch and ownership local.
-
 Choose the smallest contract that describes the operation. A copier needs `Readable` and `Writable` on its two ends. A directory tool needs `Enumerable`. A client that looks up one child needs `Lookup`. Neither lookup nor enumeration automatically implies the other. Keep independent behaviors composable, with shared semantics for cursor movement, ownership, errors and revocation.
 
-For example, `inspect_page` can fill a caller’s bounded buffer. A local Objective-C proxy can implement `Inspectable` by making that call. A Swift wrapper can check the result and return a `ReportPage` value. Sharing the operation lets a C shell, a Swift inspector and a graphical properties panel display the same fields without parsing one another’s text.
-
-| Executive operation | Proposed Swift surface | Guarantee to preserve |
-| --- | --- | --- |
-| Inspect an object | `try object.inspect(page: …)` | Each fetch checks the grant. A delivered page of copied fields can be read repeatedly. |
-| Begin enumeration | `try directory.entries()` | Each successful call creates an independent cursor. Copies of a reference to one cursor share it. |
-| Advance an enumerator | `try cursor.next()` | Reserve `nil` for a clean end. Report a stale view, revocation or I/O failure as an error. |
-| Read a stable local page | `Collection` over entries | A saved index revisits the same element in that unchanged page without a service call. Use `RandomAccessCollection` only for constant-time index movement and distance. |
-| Read from an open | `try source.read(into: …)` | Consume the actual byte count from the shared position. A second wrapper cannot manufacture an independent open. |
-
-Swift’s [Sequence](https://github.com/swiftlang/swift/blob/main/stdlib/public/core/Sequence.swift) allows single-pass traversal. Its ordinary iterator cannot throw. Keep the throwing cursor separate from `IteratorProtocol` so a failed fetch cannot silently shorten a listing. A [Collection](https://github.com/swiftlang/swift/blob/main/stdlib/public/core/Collection.swift) adds finite, repeatable indexed access. A pinned revision stabilizes content but a later fetch can still fail. Keep paging explicit so that iterating a directory never requires copying the whole listing into RAM.
-
-The [host experiment](../../scripts/probe-inspection/README.md) exercises both Swift bindings. The Swift application target remains separate from the [16 MiB offline rebuild](02-reference-machine.md#p1--two-workloads-to-demonstrate). The base system must supply `INFO` without requiring Swift.
+The base system must supply `INFO` without Swift. Keep the proposed [Swift clients and graphical inspector](../future-goals.md#swift-clients) for the fuller system.
 
 ### Collection indices
 
@@ -249,7 +235,7 @@ A checked operation must validate the generation, bounds and element boundary be
 
 **Objective-C storage.** Ordinary assignment of an object pointer creates another reference to the same instance. Provide an explicit operation to branch a collection into an independent descriptor. Descriptors can share backing storage. The Objective-C implementation owns the decision to copy payload bytes. Before a write, isolate the affected shared storage. Reuse private storage when safe. Keep mutable access exclusive throughout the edit. A change in storage alone preserves [index validity](#when-indices-expire).
 
-**Swift values.** Wrap the descriptor in a private owner. Assignment can share the owner. Before mutating, branch the descriptor if the wrapper cannot establish exclusive ownership. Even a unique owner can refer to shared blocks, so leave payload copying to the Objective-C implementation. Never expose a mutable alias to a value’s private storage. When wrapping an externally mutable collection, take an independent branch first.
+The [Swift value experiment](../future-goals.md#swift-clients) can reuse this storage model later.
 
 **Memory.** Charge storage to the job under [01 J5](01-jobs-and-memory.md#reservations-within-a-job). The allocator and collection library handle preparation and cleanup. The kernel needs no collection-specific operation. For a fallible edit, prepare the entire change before publishing the new contents and any new generation together.
 
@@ -298,7 +284,7 @@ These are responsibilities. Count separate processes, stacks and page tables for
 
 A registered name can exist while its provider is stopped. Listing names must not start providers. Only a permitted operation can request activation through the supervisor. For example, copying a ZIP file needs only the file service. Opening its directory view can start the ZIP reader. Reject circular startup dependencies. A failed optional start must leave essential services usable.
 
-Reserve capacity for cancellation, fault reporting and essential I/O before admitting optional work. On the [16 MiB workstation](02-reference-machine.md#p1--two-workloads-to-demonstrate), measure physical usage, swap use and unused commitments separately at the first prompt, after the first optional activation and after releasing its last client. Include the peak while starting the service. An idle provider can exit only after settling outstanding operations and accounting for its live grants.
+Reserve capacity for cancellation, fault reporting and essential I/O before admitting optional work. On the [128 MiB workstation](02-reference-machine.md#p1--two-workloads-to-demonstrate), measure physical usage, swap use and unused commitments separately at the first prompt, after the first optional activation and after releasing its last client. Include the peak while starting the service. An idle provider can exit only after settling outstanding operations and accounting for its live grants.
 
 ## E3 · Keeping control of a build
 
@@ -406,9 +392,7 @@ If an update instead failed during startup, report the failed attempt and the se
 
 ## A later test for a personal system
 
-**Proposed experiment.** Try a native port of Doom as an ordinary application. Start it from the prompt on a machine with graphics and audio, with no desktop running. Give it access to its data, saved games, input, a clock, a display surface and audio output. Keep device registers with their drivers. Stop the launching shell and check that play continues. Exit the program and regain the prompt.
-
-Later, try the same executable in a window. Which services have to change when the application moves from a full screen to a window? Measure the memory and latency added by each path. [07-S](07-microkernel-and-hal.md#acceptance-cases) suggests timing measurements. Graphics and audio remain optional for [P1](02-reference-machine.md#p1--two-workloads-to-demonstrate).
+The [full-screen and windowed application experiment](../future-goals.md#graphics-and-audio) belongs to the future desktop. Test the text workstation independently with graphics and audio absent.
 
 ## Acceptance cases
 
@@ -433,11 +417,11 @@ Later, try the same executable in a window. Which services have to change when t
 | 10-Q · E1, E4 | Use the same C caller with C23 and Objective-C23 implementations of Readable. Discover the interface, attempt an unauthorized seek, revoke read access and try another read. | Both implementations return the same authorized bytes. Discovery and refused operations leave the cursor unchanged. No client needs the service’s runtime. |
 | 10-R · E1–E3 | Run `INFO BUILD:` with broad, narrow and denied inspection grants in a consumer release. Inspect a file with optional providers stopped and a job that no longer responds. | Job control can report without the job’s cooperation. Only authorized facts appear. No rights are transferred. The file report starts no optional provider. |
 | 10-S · E1, E4 | Inspect an unnamed delegated open, a live enumerator, an atomic draft and a ZIP view by handle. Force several report pages. Revoke one grant and separately rebind a name to a new target between pages. | No cursor, draft or lock changes. Denied fields and their counts stay hidden. Revocation interrupts the report. Rebinding never changes the target of an existing handle. |
-| 10-T · E1, E5 | For later Swift userland, try the same inspection contract through C and any supported Objective-C proxy. Revisit a delivered page. Interleave two enumerators, then revoke one before its next fetch. | Bindings agree on fields and failures. The copied page remains readable. An interrupted cursor reports an error distinct from end. The independent cursor with its own grant continues. |
+| 10-T · E1, E5 | [Future Swift inspection and enumeration test](../future-goals.md#experiments-to-resume) | Keep DOS inspection available without Swift. |
 | 10-U · E1 | Traverse a dense byte buffer and a page of variable-length records. Advance one copy of a saved index, revisit the original through a slice and repeat the traversal. Try foreign, expired, interior and end positions through the checked record step. | Valid positions preserve traversal order without per-step object allocation. Invalid steps leave output unchanged. The end follows every valid element index. No operation moves a service cursor. |
 | 10-V · E1 | Save an element index and the end of `AB`. Replace `B` with `X`, preserve a snapshot, then prepend `Z`. Try an unrelated view with identical contents, reuse its storage and force generation exhaustion. | Replacement preserves the position. Both old indices fail on the structurally edited view. The saved element works on the snapshot. Unrelated views reject it. Exhaustion leaves data and valid indices intact. |
 | 10-W · E1–E3 | Start the pager after the independent read. Inspect a job with the E3 grant while its usage grows from 2 MiB to 6 MiB, all initially resident. Evict 1 MiB, then request cancellation under pressure. | Initially all 2 MiB stay resident. After eviction, report 5 MiB resident out of 6 MiB allocated. The 4 MiB floor and 7 MiB commitment remain unchanged until cancellation. The prompt stays usable. |
-| 10-X · E1 | Assign an Objective-C reference, branch its collection and edit each in turn. In Swift, assign a collection value and edit two separate shared blocks through the copy. | Reference aliases observe each other’s changes. The branch and Swift copy each isolate their edits. The store protects shared blocks even when the Swift owner is unique. Same-position edits preserve valid indices. |
+| 10-X · E1 | Assign an Objective-C reference, branch its collection and edit each in turn. The [Swift comparison](../future-goals.md#experiments-to-resume) is separate. | Reference aliases observe each other’s changes. The branch isolates its edits. Same-position edits preserve valid indices. |
 | 10-Y · E1 | In a fallible batch, edit two shared blocks. Fail the second allocation after preparing the first change. Retry with sufficient memory. | Failure leaves both values and their indices unchanged and releases temporary storage. Success publishes both edits together. The other copy retains its original contents. |
 | 10-Z · E1 | Request a job report through a shared C header from an Objective-C service. Vary the grant and output capacity. Inspect the linked dependencies. | With Foundation absent, the service returns only authorized fields and reports refusal or inadequate space without partial output. The client needs no Objective-C declarations. |
 | 10-AA · E1 | Give a local proxy a read-only grant. Query its actual class and protocols, then have it advertise write support and attempt a write. Revoke its grant and retry a read through the same instance. | Local metadata still identifies the proxy. The service refuses the write and the later read. Neither request changes the open’s cursor or contents. |

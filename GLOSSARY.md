@@ -352,11 +352,19 @@ The capacity protected from ordinary use so publication, recovery and reclamatio
 
 **Reference machine**
 
-The AArch64 target on which Mega-DOS must demonstrate an interactive workstation and complete offline self-hosting within 16 MiB of physical RAM (16,777,216 bytes). [P1](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) permits **reserved swap** after storage startup and requires a comparison run with swap disabled.
+The target on which Mega-DOS must demonstrate an interactive workstation and complete offline self-hosting within a fixed physical memory budget. [02 M2](docs/specs/02-reference-machine.md#m2--x86-64-reference-configuration) defines the current machine. [P1](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) permits **reserved swap** after storage startup and requires a comparison run with swap disabled.
 
-**Bootstrap**
+**Bootstrap system**
 
-The process of reproducing the minimal system and the tools needed to build it, starting at disk bootloader entry.
+The small **DOS** workstation developed to prove **self-hosting** with Mega-DOS’s own tools. Its intended long-term role is **Stage 1** of the build.
+
+**Self-hosting**
+
+The ability of a running **bootstrap system** to rebuild the **base system**, including the tools needed to repeat the build, from source on Mega-DOS itself.
+
+**Stage 1**
+
+The **bootstrap system** matured into a usable, self-hosting text workstation. It can stand alone or serve as the starting point for assembling the optional desktop.
 
 **Bootstrap core**
 
@@ -368,7 +376,7 @@ The machine-specific part of the **bootstrap core** that controls privileged pro
 
 **Base system**
 
-The set of **DOS** components and native tools the **bootstrap** must reproduce, including imported components. This inventory includes ordinary user programs.
+The set of **DOS** components and native tools the **bootstrap system** must reproduce, including imported components. This inventory includes ordinary user programs.
 
 **Core**
 

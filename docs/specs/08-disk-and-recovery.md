@@ -16,7 +16,7 @@ When swap is enabled, use a [dedicated VM subvolume](#vm-subvolume) within an ex
 
 | Storage area | Contents | What happens during an OS update |
 | --- | --- | --- |
-| EFI System Partition on UEFI machines | Stable disk loader and platform configuration | An ordinary update leaves both in place. |
+| EFI System Partition on UEFI machines | Named loader, platform configuration and [dedicated disk fallback](05-boot-policy.md#b1--trusted-inputs-at-loader-entry) where applicable | An ordinary update leaves these in place. |
 | Dedicated GPT partition on simpler platforms | The same loader behind a platform-specific first stage. Try a 16 MiB raw image. | Preserve the same loader boundary across updates. |
 | `SYSTEM:` | Immutable system snapshots and a separate protected subvolume for installation records | Stage the candidate alongside the accepted pair's system snapshot. Preserve installation records across rollback. |
 | `CONFIG:` | Machine-wide state, its checkpoints and the stable boot record | Migrate state separately. Keep the boot record outside the checkpoints it selects. |
@@ -75,6 +75,8 @@ The physical design still needs to specify storage ordering and flush requiremen
 
 ## D4 · Projecting properties from typed streams
 
+**Scope.** D4–D5 describe optional access methods for [richer applications](../future-goals.md#from-the-text-workstation-to-the-desktop). Read, write and copy plain files on the bootstrap system and Stage 1 with those methods absent. If a method is present, the same grants, locks and publication rules apply.
+
 The [Executive object model](10-executive-and-dos.md#what-is-an-object) applies to stored and live objects alike. The filesystem adds persistence. It records the directory entries, properties, streams and identities that survive a restart. A projected ZIP member can be an object in its own right without a separate record on disk. The layout in D7 and the revision rules in D10 apply to stored objects.
 
 Store a photograph as one plain file. Its main stream contains the original JPEG bytes and carries the UTI `public.jpeg`. A byte reader gets exactly what the camera wrote. An application inspecting the same object can ask for the image dimensions. A search for images at least 3,000 pixels wide can find both JPEG and TIFF photographs without knowing either format.
@@ -121,7 +123,7 @@ The ZIP reader supplies the selected member. The PE reader can expose an image�
 
 ## D6 · Services in the Executive job
 
-The Executive groups system services in one job. Each service module runs in its own EL0 process with private mappings and explicit grants under [07 K1–K3](07-microkernel-and-hal.md#k1--what-stays-in-the-kernel). Membership alone conveys no access to a sibling’s memory, service endpoints, devices or scheduling privileges. Specification 10 owns the full service roster and startup policy.
+The Executive groups system services in one job. Each service module runs in its own user process with private mappings and explicit grants under [07 K1–K3](07-microkernel-and-hal.md#k1--what-stays-in-the-kernel). Membership alone conveys no access to a sibling’s memory, service endpoints, devices or scheduling privileges. Specification 10 owns the full service roster and startup policy.
 
 **Proposed storage services.** Keep ordinary file I/O, type registration, indexing and each access method in separate processes. Start optional methods on demand. A file tool asks the file service to enumerate children, open a stream or request an edit through the same interface for stored and projected content. The service uses the type registry to locate an access method only when needed. A user can copy an archive even when the ZIP method is absent. A failed JPEG process can make the thumbnail unavailable while the tool continues browsing the archive.
 

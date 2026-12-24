@@ -10,9 +10,9 @@ Mega-DOS targets C23 and admits Objective-C23 in the Executive. A compiler may t
 
 ## C1 · What the bootstrap must build
 
-Use restricted C23 for the HAL and microkernel, with AArch64 assembly where needed. Keep privileged preprocessing simple. Prefer typed constants and functions over macros that hide control flow or evaluate arguments repeatedly. Full C23 preprocessing is available. Direct and indirect recursion are forbidden in privileged code, even if a depth limit appears obvious.
+Use restricted C23 for the HAL and microkernel, with x86-64 assembly where needed. Keep privileged preprocessing simple. Prefer typed constants and functions over macros that hide control flow or evaluate arguments repeatedly. Full C23 preprocessing is available. Direct and indirect recursion are forbidden in privileged code, even if a depth limit appears obvious.
 
-The bootstrap core starts the first isolated services and stays resident as the microkernel. Include a facility there only when bootstrapping depends on it. The kernel can reclaim retired loader storage under A3.
+The bootstrap core starts the first isolated services and stays resident as the microkernel. Keep only the mechanisms that require independence from user processes under [07 K1](07-microkernel-and-hal.md#k1--what-stays-in-the-kernel). The bootstrap system’s editors and build tools run as ordinary programs. The kernel can reclaim retired loader storage under A3.
 
 [ADR 0003](../adr/0003-core-and-userland.md) separates the rebuild inventory from assurance. [ADR 0004](../adr/0004-executive-languages.md) sets the language boundary. Select checks by the role of each output.
 
@@ -25,7 +25,7 @@ The bootstrap core starts the first isolated services and stays resident as the 
 
 A **restricted build** in 04, 06 and 09 is an output requiring a C6 proof. An Executive service can be a restricted build in either language. Apply its checks to all linked code, including imported libraries, runtime helpers and selected archive members. Declare critical targets in the build inputs. Failure to prove a bound must never silently change that designation. The roster of critical services is open.
 
-The native tools must rebuild the entire base system. Both native and richer production tools must enforce the required checks for each target. For ordinary userland, impose a coding restriction for memory use only after a reproducible failure of the [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate) identifies the cause. Prefer a local fix. The 16 MiB physical limit, job accounting, protection and safe failure requirements still apply.
+The native tools must rebuild the entire base system. Both native and richer production tools must enforce the required checks for each target. For ordinary userland, impose a coding restriction for memory use only after a reproducible failure of the [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate) identifies the cause. Prefer a local fix. The 128 MiB physical limit, job accounting, protection and safe failure requirements still apply.
 
 ## C2 · C23 by default
 
@@ -84,7 +84,7 @@ The examples below illustrate useful C23 behavior and tests for 09. They impose 
 
 #### Integer types
 
-Follow A1. A byte is 8 bits, `int` is 32 bits, and `long`, pointers and `size_t` are 64 bits on the AArch64 target. Keep the standard signed and unsigned integer types available.
+Follow A1. A byte is 8 bits, `int` is 32 bits, and `long`, pointers and `size_t` are 64 bits in the proposed native x86-64 ABI. Keep the standard signed and unsigned integer types available.
 
 | Role | Type | Example |
 | --- | --- | --- |
@@ -231,7 +231,7 @@ The A3 firmware adapter needs to call services supplied at boot. Expose each suc
 | All running code | Validate inputs, check allocation and operation results, preserve ownership and handle exhaustion. Exercise these paths with malformed data and injected failures. |
 | Supplementary production analysis | Cross-check the native stack bounds against observed usage. Examine loop progress, arithmetic, concurrency and references retained after arena reset. Run more expensive tests on larger machines. |
 
-Both offline generations must enforce every check applicable to the output. A userland checker may recurse internally while rejecting recursion in a microkernel input. Missing inputs, skipped checks or exhaustion during checking must fail the build and preserve the last working output. The tools may use bounded memory and temporary disk files. The entire [02 P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) workstation shares **16 MiB of physical RAM**. Reserved swap may supply additional backing after storage startup.
+Both offline generations must enforce every check applicable to the output. A userland checker may recurse internally while rejecting recursion in a microkernel input. Missing inputs, skipped checks or exhaustion during checking must fail the build and preserve the last working output. The tools may use bounded memory and temporary disk files. The entire [02 P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) workstation shares **128 MiB of physical RAM**. Reserved swap may supply additional backing after storage startup.
 
 [09 N4](09-native-tools.md#n4--choosing-the-bootstrap-compiler) compares a TinyCC adaptation and a new compiler against the same sources and diagnostics. Measure compiler and checker sizes, peak live RAM during compilation and linking, emitted code and data sizes, runtime helpers and changes needed to compile their own sources.
 
@@ -260,7 +260,7 @@ Use a restricted build for C6 proof tests unless the case specifies another targ
 | 06-M · C2, C5 | Compile a union with no tag and the token layout example. Compare an object pointer with `nullptr`, `0` and `(void *)0`. Use each to initialize a nullable pointer. | Both unions compile. All three comparisons agree. All three initializers are valid. Never call through the null value. |
 | 06-N · C2–C3, C6 | Include a guarded header twice. Toggle a build switch. Use a function-like macro to call `ckd_add`, then a macro that expands into a recursive call. | The guard and switch work. The first macro passes. The restricted build identifies the cycle in the second case. |
 | 06-O · C1–C2, C5–C7 | Compile a recursive function and a writable table with a proven finite set of call targets as ordinary C23, then in a privileged build. Repeat with iteration. | Ordinary C23 accepts both examples. The privileged build rejects the cycle. The iterative replacement passes with all targets accounted for. |
-| 06-P · C2 | Pass and return a pointer-length structure between C functions on AArch64. Repeat after seven integer arguments. | The first call uses two argument registers. The second passes the complete pair on the stack. Both return the pair in `x0` and `x1`. |
+| 06-P · C2 | Pass and return a pointer-length structure between independently compiled C functions on x86-64. Repeat with the last argument registers occupied. | Argument placement, return storage and stack alignment agree with the selected native convention. Both fields survive each call. |
 | 06-Q · C1–C3, C6–C7 | Select a critical Executive service for a proof. Link its loop with the temporary frame released on each iteration. Then allow the stack to grow across iterations without a proven limit. Repeat in both offline generations. | The bounded version passes without a termination proof. The second link fails with a path to the growth site and preserves the working image. |
 | 06-R · C6–C7 | Build a recursive routine with a proven depth of two in the microkernel and in an Executive service selected for a proof. Replace it with a bounded iteration. | Both recursive builds fail under the current profile even if the frames fit. The iterative replacements pass. |
 | 06-S · C1, C4–C7 | Use a recursive parser with callbacks and heap storage in a compiler. Link the same helper into the HAL, then an unselected Executive service. | The HAL rejects recursion even in imported code. The tool and service may use the helper subject to available memory and normal failure checks. |

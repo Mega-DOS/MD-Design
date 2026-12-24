@@ -2,7 +2,7 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-Target the full C23 standard. Each program may use any standard feature unless [06 Base languages](../specs/06-base-languages.md) restricts it for that target. Keep the bootstrap compiler simple, guard against common mistakes at hostile interfaces and measure the cost of both the compiler and the code it generates on the 16 MiB workstation.
+Target the full C23 standard. Each program may use any standard feature unless [06 Base languages](../specs/06-base-languages.md) restricts it for that target. Keep the bootstrap compiler simple, guard against common mistakes at hostile interfaces and measure the cost of both the compiler and the code it generates on the [reference workstation](0006-first-reference-machine.md).
 
 An allowlist would make us settle hundreds of language decisions before we have a working compiler. It would also turn an early implementation gap into a reason to rewrite otherwise suitable C. Even a feature that costs compiler space can reduce the memory needed to compile the system. For example, a union can shrink every token in a parser’s working set.
 

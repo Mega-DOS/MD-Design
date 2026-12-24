@@ -2,6 +2,18 @@
 
 Design documentation for Mega-DOS.
 
+*Co-authored by Mega-DOS contributors and OpenAI Codex.*
+
+## What we are building
+
+| Goal | What counts |
+| --- | --- |
+| [Immediate development](docs/first-run-review.md#what-counts-as-a-first-run) | Make the first native read work on the 128 MiB x86-64 machine, reach a working DOS prompt, then prove interactive use and two offline rebuilds under P1. |
+| [Stage 1](docs/specs/02-reference-machine.md#from-the-bootstrap-system-to-stage-1) | Keep the self-hosting system useful on its own. Edit, build and run programs in a small text workstation. |
+| [Future desktop](docs/future-goals.md) | Assemble an optional graphical environment from Stage 1 and test it separately. |
+
+[Wayfinder](https://github.com/Mega-DOS/MD-Design/issues/1) tracks the design decisions through self-hosting. Release trust, updates and recovery apply to the software a distribution ships, whether the user works at a prompt or in a desktop.
+
 ## Draft specifications
 
 Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The execution ABI and boot policy can then be reviewed in parallel. They meet when the loader hands the selected image to the microkernel.
@@ -18,7 +30,7 @@ The [first-run design review](docs/first-run-review.md) traces the work from the
 | [06 · Base languages](docs/specs/06-base-languages.md) | Where do C23, Objective-C23 and assembly belong, and which builds require stack proofs? | [09 Native tools](docs/specs/09-native-tools.md) |
 | [07 · Microkernel and HAL](docs/specs/07-microkernel-and-hal.md) | How does the kernel start isolated services, enforce grants and decide when a driver fault requires a system stop? | [10 Executive and DOS](docs/specs/10-executive-and-dos.md) |
 | [08 · Disk and recovery](docs/specs/08-disk-and-recovery.md) | What must the loader and filesystem preserve across saves, updates and recovery? | [09 Native tools](docs/specs/09-native-tools.md) and [10 Executive and DOS](docs/specs/10-executive-and-dos.md) |
-| [09 · Native tools](docs/specs/09-native-tools.md) | How can the workstation build and check its own system and tools within 16 MiB? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
+| [09 · Native tools](docs/specs/09-native-tools.md) | How can the workstation build and check its own system and tools within 128 MiB? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 | [10 · Executive and DOS](docs/specs/10-executive-and-dos.md) | How do Executive services, a replaceable shell and everyday tools make a usable personal system? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 
 The acceptance cases describe work to verify. Implementation results belong with the corresponding [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues). Specification numbers identify documents independently of issue numbers.
@@ -28,6 +40,8 @@ The acceptance cases describe work to verify. Implementation results belong with
 - [Fedora and FreeBSD updates](research/release-updates.md) compares how each project tests a release and delivers changes to installed systems.
 - [File records and snapshots](research/filesystem-formats.md) compares APFS, Btrfs and NTFS. The [plain file experiment](research/plain-file-costs.md) measures how attribute packing and inline contents affect a proposed layout.
 - [AArch64 checksum options](research/filesystem-formats.md#aarch64-checksum-options) compares scalar CRCs on 4 KiB blocks and measures code size for the Cortex-A53.
+- [What do four x86 rings buy Mega-DOS?](research/x86-protection.md) tests page and I/O permissions at each ring and examines the remaining controls for drivers and IPC.
+- [Small 64-bit UEFI machines](research/small-uefi.md) measures disk boot and loader memory on QEMU Q35 and Arm virt, with a repeatable probe for each.
 - The [QEMU Arm virt storage review](research/virt-storage.md) compares DMA isolation on the PCI and MMIO paths and proposes a first-read experiment.
 - [Scheduling priorities](research/scheduling-priorities.md) compares Linux, Windows, macOS and QNX for interactive work, audio and window composition.
 - [C coding guides](research/restricted-c-guides.md) examines candidate restrictions for the core and ways to measure memory use in userland.
@@ -51,6 +65,10 @@ The acceptance cases describe work to verify. Implementation results belong with
 [0004 · Keep privileged C small and admit Objective-C23 in the Executive](docs/adr/0004-executive-languages.md) adopts ARC for Executive Objective-C instances and separates language choice from stack proofs.
 
 [0005 · The owner controls installed software](docs/adr/0005-owner-control-of-installed-software.md) limits the publisher to advising owners, withdrawing support and controlling future distribution. Installed copies remain usable.
+
+[0006 · Start on an x86-64 PC with UEFI and NVMe](docs/adr/0006-first-reference-machine.md) sets the reference budget at 128 MiB and the stretch goal at 64 MiB.
+
+[0007 · Let drivers exercise grants directly in hardware](docs/adr/0007-hardware-enforced-grants.md) keeps drivers in ring 3 and allows direct I/O within the authority the hardware can enforce.
 
 ## License and attribution
 

@@ -10,7 +10,7 @@ A workstation runs system A with machine checkpoint 7. It accepts policies 2 and
 
 ## T1 · What belongs to an installation
 
-A fresh installation establishes an identity, the chosen distribution’s initial trust policy and release or developer status. Treat the running disk loader as trusted for this design phase. State any earlier verification separately. Platform key enrollment and the mechanism for selecting a working loader are deferred.
+A fresh installation establishes an identity, the chosen distribution’s initial trust policy and release or developer status. Trust the platform and firmware during firmware-controlled boot and the running disk loader for this design phase. State any verification before entry separately. [02 M4](02-reference-machine.md#m4--from-disk-loader-to-independent-operation) defines when Mega-DOS must enforce device isolation itself. The reference installation registers its loader under [02 M2](02-reference-machine.md#m2--x86-64-reference-configuration). Platform key enrollment remains separate work.
 
 | State | Survives system rollback | Authority |
 | --- | --- | --- |
@@ -24,6 +24,16 @@ A fresh installation establishes an identity, the chosen distribution’s initia
 Installation services keep protected records in a separate subvolume on `SYSTEM:` outside the snapshots that rollback can select. They must be readable without `CONFIG:`. Keep the installation binding, policy history and evidence for retained images independent of the running image's own trust store. Neither a machine nor a personal trust store may override the distribution's rules for admitting new core software.
 
 Where the platform offers a rollback-resistant record outside the disk, use it to detect a stale installation identity, developer designation or trust policy. A disk-only installation cannot guarantee detection of a complete restoration of old disk contents. Disclose that limitation.
+
+### Installing alongside other systems
+
+Preserve existing EFI boot options and their relative order. Let the owner choose whether Mega-DOS becomes the default. On a shared ESP leave any existing `\EFI\BOOT\BOOTX64.EFI` intact. Keep the vendor loader and the [dedicated disk fallback](05-boot-policy.md#b1--trusted-inputs-at-loader-entry) separate from other systems’ files.
+
+**Clean installation exception.** If the owner has chosen to erase the disk or disks and the installer can establish that no other OS remains, it may silently remove stale OS boot options for the erased installations. This permission includes other vendors’ obsolete entries. It grants no additional authority to erase storage.
+
+Before the wipe record which boot options refer to which partitions and loader paths. After the wipe check the actual result and recheck each option against that inventory. Remove only references conclusively tied to erased targets, including their obsolete positions in `BootOrder`. An option number, a display label or a temporarily absent drive cannot establish that a target was erased. Preserve uncertain entries, network boot, removable media, firmware tools, diagnostics and unrelated variables. If another OS could remain, follow the normal preservation rule.
+
+**Interruption.** Verify the new loader on disk before registering its option. Establish and verify the option before selecting it. Preserve the order of surviving entries when updating `BootOrder`. Detach stale references before deleting their targets. Recheck the current state after interruption. File writes and multiple [UEFI variable writes](https://uefi.org/specs/UEFI/2.11/08_Services_Runtime_Services.html#variable-services) cannot be treated as one transaction.
 
 ## T2 · Release and developer status
 
@@ -68,6 +78,7 @@ The immutable release core extends through trusted system services. It covers th
 Release immutability governs replacement authority. [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) separately determines which programs require restricted C. Applying extra build checks to a user program confers no privilege or trust.
 
 - Owners may choose a different everyday shell, desktop, compiler or application library. Preserve protected copies. Independently installed peripheral drivers require isolation and a recovery path that works without them.
+- Trust a native storage driver with all media exposed by its assigned controller, including system, user and recovery partitions on that controller. Require that scope of trust before granting raw command submission. Ring 3 isolation still applies on x86-64. File and volume clients receive only their own grants. [ADR 0007](../adr/0007-hardware-enforced-grants.md) separates this trust from permission to DMA outside granted buffers.
 - Only the chosen distribution may authorize an exact trusted device and driver combination for DMA without hardware isolation. Verify the installed authorization and actual pairing on every boot. A later advisory or signing change cannot remove that approval. A replacement driver receives no inherited exception. Disclose reduced protection. Enforce [requirement M5](02-reference-machine.md#m5--devices-and-dma).
 - Compile the unrestricted machine monitor and its entry points out of consumer releases, including those with reduced protection. Provide read-only system inspection through authorized services. Inspection must reveal no usable capabilities or private contents.
 - A developer build may include the monitor. The long-term developer VM must have separate storage. The host enforces explicit grants for directories, services and devices. Default shared access to read-only and require separate permission for writes or control. Convey no host credentials by default. A saved guest cannot revive expired host grants.
@@ -119,3 +130,4 @@ Record the installation identity, mode, active trust version, selected system an
 | 03-I · T4 | As later VM work, restore a guest snapshot after its host job has ended. | Old handles grant no fresh access. Data already copied into the guest may remain. The host retains release status. |
 | 03-J · T3–T4 | Deliver an urgent advisory about an installed application and a required driver with an approved DMA pairing. Retire their signer. Restart both offline and then substitute a different driver. | No lost functions, permissions or startup path for the installed software. The substitution cannot use the old approval. |
 | 03-K · T3, T6 | Offer only a policy 3 recovery image for a step that needs overlapping authorization at 2. Then supply the missing overlap and repeat. | Defer the uncovered step. With overlap, verify two usable copies at every commit and retain the working workstation. |
+| 03-L · T1 | Install beside another OS on a shared ESP, first as default and then as a secondary choice. Repeat after an authorized complete wipe, and with an ambiguous second drive. Interrupt each change of firmware state. | Preserve the shared fallback and existing relative order. Only a confirmed clean install permits silent removal of entries proven stale. Uncertain and unrelated entries survive. Repair can resume from the observed state. |

@@ -10,7 +10,7 @@ You save `COPY.C`, start a build with the optional restricted profile and keep e
 
 ## N1 · A build on the workstation
 
-The [02 reference machine](02-reference-machine.md#m3--physical-accounting) has **16 MiB of physical RAM** for the entire workstation. After storage startup, [reserved swap](01-jobs-and-memory.md#enabling-reserved-swap) can back ordinary commitments. Run the native tools as user programs. Give the build a job with one [memory guarantee](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). Keep the editor outside that job. Both P1 workloads must finish when every increase and optional allocation is denied.
+The [02 reference machine](02-reference-machine.md#m3--physical-accounting) has **128 MiB of physical RAM** for the entire workstation. After storage startup, [reserved swap](01-jobs-and-memory.md#enabling-reserved-swap) can back ordinary commitments. Run the native tools as user programs. Give the build a job with one [memory guarantee](01-jobs-and-memory.md#j5--admission-and-ordinary-allocation). Keep the editor outside that job. Both P1 workloads must finish when every increase and optional allocation is denied.
 
 **Proposed first build.** Run one translation at a time. Give each process explicit grants for its inputs, outputs, diagnostics and any scratch space it needs. Grant launch and delegation separately under [04 A5](04-execution-abi.md#a5--program-launch). An input name in a build instruction confers no authority to open it. Explicit intermediate files on disk are permitted. Count their I/O buffers in RAM and report their disk space separately.
 
@@ -18,16 +18,16 @@ The [02 reference machine](02-reference-machine.md#m3--physical-accounting) has 
 | --- | --- |
 | Build driver | Read plain-text build instructions, arrange grants and run the requested steps. Stop on failure. |
 | C compiler | Translate the saved revision of `COPY.C` with the target headers. Emit `COPY.ASM` with the call information required by N3. |
-| AArch64 assembler | Assemble the generated `COPY.ASM` and hand-written `READ.ASM` into `COPY.OBJ` and `READ.OBJ`, preserving each routine’s call information. |
+| x86-64 assembler | Assemble the generated `COPY.ASM` and hand-written `READ.ASM` into `COPY.OBJ` and `READ.OBJ`, preserving each routine’s call information. |
 | Librarian | Put `READ.OBJ` and other I/O routines into an indexed static `IO.LIB`. |
 | Linker and native checks | Resolve `COPY.OBJ` against the selected members of `IO.LIB`. Check the linked program unit before publishing `COPY.EXE`. |
 | Image tools | For a system build, prepare the disk loader and a bootable set of units on the developer installation. A command build needs no authority to alter boot state. |
 
 ## N2 · From source to a program unit
 
-Follow [04 A1–A2](04-execution-abi.md#a2--object-files-static-libraries-and-program-units). Use little-endian AArch64 with the Mega-DOS LP64 ABI, relocatable COFF `.OBJ` files, indexed static `.LIB` archives and statically linked PE32+ `.EXE` units. Reject incompatible ABIs even when the machine tags match. The disk loader must also meet its platform entry contract.
+Follow [04 A1–A2](04-execution-abi.md#a2--object-files-static-libraries-and-program-units). Use little-endian x86-64 with the proposed Mega-DOS LP64 ABI, relocatable COFF `.OBJ` files, indexed static `.LIB` archives and statically linked PE32+ `.EXE` units. Reject incompatible ABIs even when the machine tags match. The disk loader must also meet its platform entry contract.
 
-**Assembly first.** The first native C compiler must emit AArch64 assembly text. The same assembler handles compiler output and hand-written sources. It owns instruction encoding, relocations and COFF emission. Both compiler candidates in N4 must demonstrate this path.
+**Assembly first.** The first native C compiler must emit x86-64 assembly text. The same assembler handles compiler output and hand-written sources. It owns instruction encoding, relocations and COFF emission. Both compiler candidates in N4 must demonstrate this path.
 
 ```text
 COPY.C    → compiler → COPY.ASM → assembler → COPY.OBJ ─┐
@@ -37,7 +37,7 @@ READ.ASM → assembler → READ.OBJ → librarian → IO.LIB ───┘
 
 The compiler can exit after saving `COPY.ASM`. The assembler can then reuse the released memory within the same job. Give it the exact saved revision. Measure the peak memory at the handoff and the cost of writing, reading and parsing the text. Direct COFF output can be evaluated later against this baseline.
 
-A build must work with [plain streams](08-disk-and-recovery.md#d2--what-the-bootstrap-must-understand), without a type registry, named streams or package services. The detailed COFF records, ARM64 relocation set, archive lookup rules and ABI identification remain open.
+A build must work with [plain streams](08-disk-and-recovery.md#d2--what-the-bootstrap-must-understand), without a type registry, named streams or package services. The detailed COFF records, AMD64 relocation set, archive lookup rules and ABI identification remain open.
 
 ### Generating service interfaces
 
@@ -49,7 +49,7 @@ When a required component uses generated bindings, both offline generations must
 
 ### When a service needs Objective-C23
 
-As soon as a required service uses [Objective-C23](06-base-languages.md#objective-c23-in-the-executive), both offline builds must translate the original sources. Either use an integrated front end or run a native Objective-C23-to-C23 translator before the C compiler. Both must implement the service’s ARC ownership conventions, including cleanup on error. Both paths still emit AArch64 assembly. Count translation, intermediate files, runtime libraries and any metadata generation. Rebuild those tools and runtime components on the workstation. Supplying pretranslated C from a host fails the independence test.
+As soon as a required service uses [Objective-C23](06-base-languages.md#objective-c23-in-the-executive), both offline builds must translate the original sources. Either use an integrated front end or run a native Objective-C23-to-C23 translator before the C compiler. Both must implement the service’s ARC ownership conventions, including cleanup on error. Both paths still emit x86-64 assembly. Count translation, intermediate files, runtime libraries and any metadata generation. Rebuild those tools and runtime components on the workstation. Supplying pretranslated C from a host fails the independence test.
 
 **Dispatch experiment without ARC.** Compile [a local Readable protocol call](../../scripts/probe-readable.m) with no framework headers.
 
@@ -71,7 +71,7 @@ Suppose `copy` calls `read_block` in `IO.LIB(READ.OBJ)`. A return instruction in
 
 ### Proposed assembler directives and COFF records
 
-The compiler records calls before optimization and writes them as assembler directives alongside the generated code. Here the directive describes a possible source call. Only `bl` emits a branch. The directive still matters if the optimizer inlines the call.
+The compiler records calls before optimization and writes them as assembler directives alongside the generated code. Here the directive describes a possible source call. In this earlier AArch64 example only `bl` emits a branch. Repeat the check for x86-64 `call` instructions and tail jumps. The directive still matters if the optimizer inlines the call.
 
 ```asm
         .md.calls copy, read_block
@@ -170,11 +170,19 @@ The [TinyCC study](../../research/native-compiler.md) describes the trial and ho
 
 ## N5 · Proving independence
 
-Run both [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate). Keep the editor and DOS prompt responsive during an ordinary build. The full system rebuild may close other programs to recover their workspace.
+Run both [02 P1 workloads](02-reference-machine.md#p1--two-workloads-to-demonstrate) on the bootstrap system. The [later assembly of the desktop](../future-goals.md) is a separate demonstration. Keep the editor and DOS prompt responsive during an ordinary build. The full system rebuild may close other programs to recover their workspace.
 
-1. On a developer installation, disconnect the network. From the DOS prompt, use the installed native tools and local sources to rebuild the disk loader, boot I/O and libraries, HAL, kernel, required drivers and services, DOS environment and every tool needed to repeat the build. Include the pager and any swap setup tools used by the run, headers, runtime support, checkers and image tooling.
-2. Boot the rebuilt disk without host intervention. Verify the running loader, kernel, storage driver and any active pager identities. Make the original tools, runtime archives and previous intermediate outputs unavailable to the next build.
+1. Use a developer installation with the network device absent. From the DOS prompt, use the installed native tools and local sources to rebuild the disk loader, boot I/O and libraries, HAL, kernel, required drivers and services, DOS environment and every tool needed to repeat the build. Include the pager and any swap setup tools used by the run, headers, runtime support, checkers and image tooling.
+2. Boot the rebuilt disk through its named EFI option without host intervention. Verify the running loader, kernel, storage driver and any active pager identities. Make the original tools, runtime archives and previous intermediate outputs unavailable to the next build.
 3. Use the replacement tools to perform a clean second rebuild and boot its result. Exercise the required diagnostics in both generations, including rejection of invalid core inputs and successful translation of recursive userland code. Report C23 coverage separately from success on these inputs.
+
+**One-shot loader test.** During each developer rebuild, write the candidate alongside the working loader in a separate vendor subdirectory. Verify it from disk. Register a distinct active `Boot####` option outside `BootOrder`, then set [`BootNext`](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html#boot-manager-programming) to that number. Preserve the working loader, its ordinary option and the default-file fallback. The candidate must run from the guest disk. Check the actual loader identity and path even if the machine reaches a working prompt.
+
+Firmware consumes `BootNext` before transferring control. [The Q35 experiment](../../research/small-uefi.md#trying-a-replacement-once) covers both a missing file and an interrupted replacement. Following a crash the machine may need a reset. A return to the ordinary loader is a successful recovery and a failed candidate test. Keep [05 B2–B4](05-boot-policy.md#b2--stage-and-arm-one-trial) responsible for the system and state pair. No ordinary distribution update needs to replace the loader or set `BootNext`.
+
+**Bootstrap verification data.** Compare against an independent expectation. One proposed fixture embeds the generation and expected digest in the corresponding test build, separate from the test extent. Record the namespace, block address, length, fresh buffer, actual NVMe command and completion, and comparison result under the running driver’s build identity. Fail on stale bytes, a missing request or a result supplied by the loader or cache. This test adds no distribution build or release boot requirement.
+
+**Retain evidence for all three boots.** For the starting system and each newly booted generation, retain the selected firmware option, resolved image path, loader, kernel and driver build identities, controller, namespace, disk, installation and requester identities, firmware retirement evidence, fresh queue ownership, active DMA restrictions and the first known-block comparison. Match every result to the boot that produced it. Demonstrate permitted and forbidden DMA with disposable test buffers and record the fault and unchanged destination on denial. Record continuous protection through the rebuilds. A timeout or discovery of an IOMMU alone proves nothing. Apply [P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) even if the starting release has an exception available.
 
 Repeat the interactive workload and rebuild sequence under the [P1 swap-off comparison](02-reference-machine.md#p1--two-workloads-to-demonstrate). If either runs out of memory, record where it stopped and verify that the last working outputs survived. Preserve the successful run’s results separately.
 
