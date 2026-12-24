@@ -25,6 +25,7 @@ The acceptance cases describe work to verify. Implementation results belong with
 
 ## Design research
 
+- [Fedora and FreeBSD updates](research/release-updates.md) compares how each project tests a release and delivers changes to installed systems.
 - [File records and snapshots](research/filesystem-formats.md) compares APFS, Btrfs and NTFS. The [plain file experiment](research/plain-file-costs.md) measures how attribute packing and inline contents affect a proposed layout.
 - [AArch64 checksum options](research/filesystem-formats.md#aarch64-checksum-options) compares scalar CRCs on 4 KiB blocks and measures code size for the Cortex-A53.
 - The [QEMU Arm virt storage review](research/virt-storage.md) compares DMA isolation on the PCI and MMIO paths and proposes a first-read experiment.
@@ -48,6 +49,8 @@ The acceptance cases describe work to verify. Implementation results belong with
 [0003 · Apply extra checks according to the program being built](docs/adr/0003-core-and-userland.md) explains why a compiler can use recursion while forbidding it in the microkernel.
 
 [0004 · Keep privileged C small and admit Objective-C23 in the Executive](docs/adr/0004-executive-languages.md) adopts ARC for Executive Objective-C instances and separates language choice from stack proofs.
+
+[0005 · The owner controls installed software](docs/adr/0005-owner-control-of-installed-software.md) limits the publisher to advising owners, withdrawing support and controlling future distribution. Installed copies remain usable.
 
 ## License and attribution
 

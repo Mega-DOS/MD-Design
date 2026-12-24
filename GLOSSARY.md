@@ -392,7 +392,11 @@ One installed instance of Mega-DOS with an identity, a chosen **distribution** a
 
 **Distribution**
 
-The publisher selected for an **installation**, with authority over its **immutable core** and recovery policy.
+The publisher selected for an **installation**. It authenticates new releases and recovery software and decides what it offers and supports. The [owner controls installed software](docs/adr/0005-owner-control-of-installed-software.md).
+
+**Security advisory**
+
+A warning about a risk and the actions the owner can take. An advisory carries no authority to change installed software or its use.
 
 **Immutable core**
 
@@ -436,8 +440,8 @@ An installation’s record of a successful startup with an accepted **boot pair*
 
 **Rollback**
 
-Automatic selection of a previously accepted and still permitted **boot pair**.
+Selection of a retained, previously accepted **boot pair**, automatically after a failed trial or at the owner's request.
 
 **Recovery**
 
-An independently verified environment for repairing an **installation** when no permitted working release remains.
+An independently verified, stateless environment for repairing an **installation**, rescuing data or installing a minimal system from its own files.

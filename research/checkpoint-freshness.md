@@ -24,13 +24,14 @@ This is a design walkthrough for [issue #8](https://github.com/Mega-DOS/MD-Desig
 |---|---|
 | Reset before the attempt write. Current Ready 40, intact expected slots, no contrary evidence. | Only the invocation that durably publishes Attempted 41 may start B. |
 | Ready 40, one unreadable or torn successor slot, all other successor slots show their prior contents. Both VPBs report a clean close. | The attempt may be spent. Preserve the evidence and enter verified recovery, even if the first write simply tore. |
-| One current checkpoint selecting Attempted 41, with its required history and one verified copy of the file. Older trees have Ready 40. | Skip B. Use A/7 if still authorized. The attempt is spent even if B never executed. |
+| One current checkpoint selecting Attempted 41, with its required history and one verified copy of the file. Older trees have Ready 40. | Skip B. Verify and use A/7. The attempt is spent even if B never executed. |
 | Current checkpoint selects 41 but neither file copy survives. Alternatively, two valid copies of the same revision disagree. | Enter verified recovery. Older bytes cannot fill the gap or break the tie. |
-| B confirmed at 42, then power failed before machine login and durable acceptance. | B passed its system test. Preserve that diagnosis and use permitted A/7 or verified recovery. |
-| B/8 accepted at 43, then power failed before the epoch snapshot set completed. | Use permitted B/8. Ignore the partial set for retirement. No new trial. |
-| Current policy revoked A and the B trial was spent. | With no other eligible pair, use independently authorized recovery. The old policy cannot reinstate A. |
+| B confirmed at 42, then power failed before machine login and durable acceptance. | B passed its system test. Preserve that diagnosis and use verified A/7 or verified recovery. |
+| B/8 accepted at 43, then power failed before the epoch snapshot set completed. | Verify and use B/8. Ignore the partial set for retirement. No new trial. |
+| The publisher withdrew A and retired its signer. The B trial was spent. | Return to the installed A/7 after verifying its contents. Warn the owner. Keep the new signing policy for new content under [ADR 0005](../docs/adr/0005-owner-control-of-installed-software.md). |
 | Missing `CONFIG:`, or an independent record proves 41 was spent while the disk shows 40. | Use independently verified recovery if current trust survives. Do not reconstruct an accepted pair from snapshot names. |
-| Installation identity, mode, publisher or current policy is unknown, or no eligible recovery can be verified when needed. | Stop and report the missing fact. Never infer a release installation or silently enable developer mode. |
+| A policy write leaves two credible outcomes for the same installation, publisher and mode. | Only a recovery image verified under both may run, with the restrictions in [05 B1](../docs/specs/05-boot-policy.md#b1--trusted-inputs-at-loader-entry). Otherwise stop. |
+| The installation binding is lost. | Independently verified recovery can offer rescue or a fresh installation. Never infer release or developer status. Stop if recovery cannot be authenticated. |
 | After B started, the device reproduces **all** pre-attempt bytes, including the former slot occupants. No outside evidence exists. | The inputs are identical to the first row. A disk-only loader can repeat B. This exceeds the storage guarantee. |
 
 The same limit applies to [filesystem ID allocation](../docs/specs/08-disk-and-recovery.md#d10--object-identity-across-names-and-histories). Suppose the allocator advanced its exclusive bound from 1,000 to 2,000 and issued ID 1,000. If the reservation is in doubt, stop issuing IDs until the bound is established or the filesystem receives a fresh identity. A trusted boot policy alone says nothing about that bound.

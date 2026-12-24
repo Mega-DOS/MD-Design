@@ -4,25 +4,35 @@
 
 **Draft for review** · Requires [02 Reference machine](02-reference-machine.md) and [03 Installation trust](03-installation-trust.md) · Informs 07 and 08
 
-An update has staged system B with checkpoint 8. System A with checkpoint 7 was working. If the immutable core of B starts but migration of 8 fails, B is a working image and A/7 remains the accepted pair. Boot A with 7 only while current policy permits it. If no accepted pair is permitted and usable, try independently verified recovery. Keep the latest user data in both cases.
+An update has staged system B with checkpoint 8. If B starts but migration of 8 fails, A/7 remains the accepted pair. Return to A/7 even if the publisher has withdrawn A. Preserve the latest user data. If no accepted pair works, use verified recovery. See [ADR 0005 · The owner controls installed software](../adr/0005-owner-control-of-installed-software.md).
 
 **Must** identifies an invariant. The state names, attempt numbers and recording procedure below are proposed for the first implementation. [04 Execution ABI](04-execution-abi.md) describes the resulting handoff. See the [glossary](../../GLOSSARY.md) for the distinction between a boot record and a release manifest.
 
 ## B1 · Trusted inputs at loader entry
 
-Begin with the running disk loader. State independently whether the platform verified it. Firmware selection, key enrollment and exceptional replacement of the loader are separate work. The same stable loader must be able to boot either supported system snapshot and reach both recovery images across a configuration migration.
+Begin with the running disk loader. State independently whether the platform verified it. Firmware selection, key enrollment and exceptional replacement of the loader are separate work. The stable loader must reach retained boot pairs and both recovery images across configuration migrations. Its long-lived distribution root must allow independent verification of recovery even after loss of the installation records.
 
 | Input | What it may decide | What it cannot authorize |
 | --- | --- | --- |
 | Platform configuration, on the ESP for UEFI | Where to find installation records, system storage and both local recovery copies | A publisher change, developer conversion or executable code |
-| Installation trust record | Installation identity, permanent mode, chosen distribution, current root policy and revocations | Reversing a developer designation or treating a restored system checkpoint as current policy |
+| Protected installation records on `SYSTEM:` | Identity, mode, publisher, installed image evidence and authority for new software | Reversing a developer designation or treating a restored system checkpoint as current policy |
 | Stable boot record on `CONFIG:` | Accepted boot pair, pending pair, trial progress and which update is being attempted | Combining images and checkpoints from unrelated transactions |
-| Release manifest on `SYSTEM:` | Authenticated component identities, allowed combinations, hardware matches, dependencies and state compatibility | An exception to current revocations or a grant inferred from device discovery |
-| Independent recovery metadata | Which local recovery copy to try first and how to verify it under current policy | Running a repair package as boot code |
+| Release manifest on `SYSTEM:` | Authenticated component identities, allowed combinations, hardware matches, dependencies and state compatibility | Trust in a different installation or a grant inferred from device discovery |
+| Recovery manifest and independent loader trust | Which exact recovery environment can run | Authority to install a system from those files without its separate system manifest |
+| Recovery preference and attempt records | Which local copy to try first | Permission to execute a copy or exclude the other one |
 
-The boot record must remain readable without opening the configuration database. Locate recovery independently of both that record and the active system. Bind all selections to the same installation. Treat malformed configuration and unknown mandatory versions as unusable. Keep parsing and I/O bounded.
+The boot record must remain readable without opening the configuration database. Locate recovery independently of both that record and the active system. For normal boot and repair, bind all selections to the same installation. Treat malformed configuration and unknown mandatory versions as unusable. Keep parsing and I/O bounded.
 
-If the boot record is unreadable or ambiguous but current trust is intact, enter independently verified recovery. If the installation identity, publisher, mode or current policy cannot be established, do not infer missing facts from a candidate disk or accept a new root from removable media. Stop with a diagnostic unless an independent trusted record can establish the missing facts. On a disk-only installation disclose the limits in 03 T1. Recognizing a complete substitution of all installation records requires an independent binding.
+**After interruption.** Distinguish a lost boot choice from a lost installation. Never reconstruct missing trust from a candidate's own claims, a support notice or an older checkpoint. Apply the disk-only limits in [03 T1](03-installation-trust.md#t1--what-belongs-to-an-installation).
+
+| Evidence the loader can establish | Action |
+| --- | --- |
+| Current installation trust, unreadable or ambiguous boot record | Enter verified recovery. Preserve the installation and trial history. |
+| Known identity, publisher and mode, but a policy write left two or more credible outcomes | Enter restricted recovery only with an image verified under **every** credible outcome. If none qualifies, report the conflict and stop. |
+| Installation continuity lost, independent loader trust survives | Offer independently authenticated recovery for rescue or an explicit fresh installation. Honor surviving evidence about signing authority for new content. Never silently change mode or claim continuity. |
+| No independently verifiable recovery path when needed | Stop with a diagnostic. Require independently trusted installation media. |
+
+In restricted recovery, allow diagnostics, owner-authorized data rescue and reconciliation from authoritative records. Until the committed policy is established, withhold ordinary boot, trials and changes that depend on the disputed authority. Never pick a policy by preference, copy count or convenience. A missing record cannot authorize a new key. If all newer evidence is lost, the loader cannot detect an unseen key change.
 
 ## B2 · Stage and arm one trial
 
@@ -34,19 +44,19 @@ The update service verifies authorization, contents, available space, loader com
 | --- | --- | --- |
 | Accepted | Validate the accepted pair. No routine loader write. | Same accepted pair |
 | Ready | Consume this pending attempt durably before trying the candidate. Only the loader invocation that completes this transition may try it. | Attempted, with the old accepted pair intact |
-| Attempted | A previous invocation spent the attempt. Skip the pending pair and select a permitted fallback immediately. | Pending pair remains ineligible, even if cleanup fails |
-| System confirmed | The candidate core started but the pair has yet to pass machine checks. Select a permitted fallback. | Preserve the result for diagnosis. The attempt remains spent. |
+| Attempted | A previous invocation spent the attempt. Skip the pending pair and select a verified fallback immediately. | Pending pair remains ineligible, even if cleanup fails |
+| System confirmed | The candidate core started but the pair has yet to pass machine checks. Select a verified fallback. | Preserve the result for diagnosis. The attempt remains spent. |
 | Invalid or ambiguous | Reject the record. Use independently verified recovery. | No guessed pairing or confirmation |
 
 **Example.** In v1 the attempt number is the reserved generation of the Attempted record. Use a monotonically increasing 64-bit sequence for the installation, with no wrap or reuse. Preserve its high-water mark across repair. If uniqueness cannot be established, decline activation.
 
 | Boot record generation | Phase | Accepted pair | Pending | If reset here |
 | --- | --- | --- | --- | --- |
-| 39 | Accepted | A/7 | None | Boot A/7 if permitted |
+| 39 | Accepted | A/7 | None | Verify and boot A/7 |
 | 40 | Ready | A/7 | B/8, attempt 41 | Try to persist generation 41 |
 | 41 | Attempted | A/7 | B/8, attempt 41 | Skip B/8, even before the first kernel instruction |
-| 42 | System confirmed | A/7 | B/8, attempt 41 | B started. Use permitted A/7 or recovery. |
-| 43 | Accepted | B/8 | None | Boot B/8 if permitted |
+| 42 | System confirmed | A/7 | B/8, attempt 41 | B started. Use verified A/7 or recovery. |
+| 43 | Accepted | B/8 | None | Verify and boot B/8 |
 
 **Boot I/O requirement.** In addition to reads, a trial needs a bounded file update to mark the exact ready generation and attempt as spent. Require durable completion on the actual storage path. A successful buffered write alone is insufficient. Compare the expected generation and installation before changing the record. Never edit the active system snapshot or general configuration database from the loader.
 
@@ -60,7 +70,7 @@ If the file reads Ready 40 but even one damaged slot leaves a possible successor
 
 ## B3 · Decide which bytes may execute
 
-Evaluate the selected pair against the latest authenticated policy on every boot, including rollback. A newer policy may still permit an older image. A known revocation wins over a previous confirmation. Check recovery under its own authorization. A mere image reference, hash from writable state or previously successful boot supplies no authority.
+Verify that the selected pair matches its protected installation evidence under [03 T3](03-installation-trust.md#t3--publisher-authority-and-verified-rotation). Check recovery under its own authorization. A previous boot, a reference or a hash in ordinary writable state cannot establish the identity of the bytes. A publisher warning, withdrawal or change of signing authority cannot veto an installed copy. Never require a network lookup or renewed publisher approval.
 
 The release manifest selects the permitted startup units. Each unit’s image description tells the loader how to map it. For the [minimal system](04-execution-abi.md), read the selected PE32+ streams directly with the loader’s built-in reader. Boot and recovery must work with no type registry, application unpacker or general serialization service. Optional file properties cannot confer execution rights.
 
@@ -68,7 +78,7 @@ For a distribution release, apply the following checks before transferring contr
 
 1. Verify installation and distribution binding, release authorization, architecture, supported loader and handoff versions, exact snapshot identity and checkpoint compatibility. Validate the manifest before using its selection rules. Bound reads and counts before allocating memory.
 2. Match actual devices against the permitted combinations. Select one kernel, one initial process and the drivers, libraries and services needed through the first independent disk read. Include every dependency once. Require an explicit priority for conflicting matches. Reject unresolved ties, missing components, dependency cycles and incompatible versions. Use a bounded work list.
-3. Evaluate the actual DMA path for each required device under 02 M5 and 03 T4. Without confinement, require the distribution’s current authorization for that exact trusted pair and disclose the exception. A failed trial must leave no driver approval behind in writable state.
+3. Evaluate the actual DMA path for each required device under 02 M5 and 03 T4. Without confinement, verify the exact trusted pairing against the installed manifest and disclose the exception. A failed trial must leave no driver approval behind in writable state.
 4. Check the bytes and lengths actually loaded against the authenticated selection. Use those same verified bytes through handoff. Protect the assembled image against later writes, including boot DMA. Require verified access to remaining immutable system content after startup. Reject a module from another snapshot even if it has an independently valid signature, unless this manifest explicitly authorizes those exact bytes.
 5. Check aligned placement, entry points, permissions and the complete RAM budget, including enough room to start the first isolated processes. Prepare the handoff directory. Quiesce outstanding transfers, retire boot I/O and transfer control once. No mixed or incomplete image may run.
 
@@ -88,7 +98,9 @@ Serialize each transition with a fresh check of policy, installation, expected r
 
 ## B5 · Fallback
 
-Start with the latest accepted pair the boot record can establish. Check it under B3. Evaluate retained fallbacks in descending acceptance order. Try each eligible pair at most once per selection. Never search snapshots for an arbitrary image that happens to start. Preserve installation identity, policy, revocations, developer designation and all user files and preferences. On the next usable startup report the failed update and which pair was selected.
+Start automatic fallback with the latest accepted pair the boot record can establish. Check it under B3. Evaluate retained fallbacks in descending acceptance order. Try each eligible pair at most once per selection. Never search snapshots for an arbitrary image that happens to start. Preserve identity, current signing policy, developer designation and all user files and preferences.
+
+The owner may also select a retained, previously accepted pair with its compatible state. Keep its evidence while retained. Explain known risks without blocking selection. After a failed update report which pair started. Advisories never select, retire or suppress a fallback.
 
 The ordinary accepted path writes no attempt marker. A reset alone cannot distinguish a hang from an intentional reboot. Provide a way to request verified recovery before starting an accepted system that repeatedly stalls.
 
@@ -98,13 +110,21 @@ Retain a bounded history. Only after enough complete successful epochs of B/8 ma
 
 ## B6 · Independent recovery
 
-When no permitted working pair remains, try the preferred local recovery image and then the other copy. Verify each independently before use. Apply B3’s architecture, dependency, isolation, memory and handoff checks to recovery using its own manifest. An invalid preferred copy must never block use of the other. If neither is usable, report the failure and stop. A recovery boot cannot confirm a pending OS trial.
+When no accepted pair works, try the preferred local recovery image and then the other copy. Apply B1 and B3's architecture, dependency, isolation, memory and handoff checks independently to each image. A failed preference or invalid copy must never hide the other. Always offer manual selection of either verified copy, including with no writable media. A recovery boot cannot confirm a pending OS trial.
 
-**Proposed recovery failover.** Keep the preference and recovery attempt state outside the OS boot record. Before entering a recovery image, durably identify that copy as in progress. If it failed to reach a working repair interface before reset, try the other permitted copy. Record readiness before modifying system storage. An interrupted repair can then resume in verified recovery. Bound attempts per recovery episode and report exhaustion. If the medium cannot record progress, offer explicit selection between verified copies after reset. Automatic detection of a hang across resets requires persistent evidence.
+**Proposed recovery failover.** Keep preference and progress outside both immutable recovery partitions and outside the OS boot record. When reliable storage exists, record the selected copy as in progress before entry and record readiness before modifying system storage. On reset after a hang, try the other verified copy. Bound automatic attempts and report exhaustion. Without reliable progress records, use explicit selection after reset.
 
-Repair from local storage first. Prompt for removable media if no suitable local package exists. Accept missed root transitions only through the continuity checks in 03 T3. Preserve the latest accepted policy through interruption. Never require a network connection. Repaired releases go through the same verification and trial checks. With no valid accepted pair, a failed repair trial returns to recovery.
+**Repair or reinstall.** Follow [03 T6](03-installation-trust.md#t6--independent-recovery). Repair offline where possible, requesting removable media when needed. Apply 03 T3 to new content from every source. A repaired release must pass the ordinary trial. Without an accepted pair a failed trial returns to recovery. A fresh install requires the owner's explicit choice and establishes a new identity.
 
-Write a new recovery image to the inactive location, verify it and switch preference atomically. Retain the previous permitted copy. Release engineers qualify the exact images on test installations before distribution. Consumer machines verify them without a qualification boot.
+**Power cuts during planned rotation.** For each step in 1 → 2 → 3, record the last durable policy, both image identities and the verified path after every interrupted write. The example below starts under 1. Use the same ordering from 2 to 3.
+
+| Last operation attempted | What the next loader may do |
+| --- | --- |
+| Write or verify the inactive recovery image | Keep 1. The untouched copy works. Never rely on a partial replacement. |
+| Publish replacement evidence or switch preference | Keep 1. Validate copies independently. Either preference, or no preference, must leave a verified choice. |
+| Replace the other copy | Keep 1. Use the already verified replacement. |
+| Commit 2 after both complete copies verify under 1 and 2 | Use the established policy if certain. If both remain credible, follow B1 in restricted recovery. Never undo a completed transition. |
+| Verify a corrupt successor 3 after durable 2 | Keep 2 and its working system and recovery paths. Report the failed step. |
 
 ## Acceptance cases
 
@@ -112,16 +132,19 @@ Keep the trusted loader identity, selected manifest and module identities, polic
 
 | Case | Exercise | Required observation |
 | --- | --- | --- |
-| 05-A · B1–B2 | Keep the installation binding fixed and redirect the ESP locator to another installation. Repeat with a damaged boot record and then with no trustworthy installation policy. | No publisher substitution. With intact trust use independent recovery. With no trust anchor stop. |
-| 05-B · B2–B3 | Stage B/8 over A/7. Interrupt migration, publication and the attempt write separately. Make the attempt write read-only on another run. | Only complete pairs appear. B can run only following a successful durable transition from Ready. An uncertain write never permits handoff. |
-| 05-C · B3 | Boot the same release with two supported controllers. Try a tied match, missing dependency, substituted driver, revoked DMA exception and an oversized image. | Select only the permitted set. Every invalid required combination fails before handoff. Rebuild a permitted fallback independently. |
-| 05-D · B2–B5 | Cut power after the attempt mark, before kernel entry, during storage startup and after system confirmation but before acceptance. Stall with and without a watchdog. | Every next boot skips B and starts permitted A/7 or recovery. No second automatic attempt. |
+| 05-A · B1–B2 | Redirect the ESP locator to another installation. Repeat with a damaged boot record, then remove both installation evidence and independent loader trust. | No publisher substitution. With intact trust use independent recovery. With no trust anchor stop. |
+| 05-B · B2–B3 | Stage B/8 over A/7. Interrupt migration, publication and the attempt write separately. Make the attempt write read-only on another run. | Only complete pairs appear. B can run only following a successful durable transition from Ready. An uncertain attempt write never permits trial handoff. |
+| 05-C · B3 | Boot the same release with two supported controllers. Try a tied match, missing dependency, substituted driver, unapproved DMA pairing and an oversized image. | Select only the permitted set. Every invalid required combination fails before handoff. Rebuild a fallback independently. |
+| 05-D · B2–B5 | Cut power after the attempt mark, before kernel entry, during storage startup and after system confirmation but before acceptance. Stall with and without a watchdog. | Every next boot skips B and starts verified A/7 or recovery. No second automatic attempt. |
 | 05-E · B4 | Break the optional shell, then the built-in launcher. Interrupt the final write. On a later trial send a stale confirmation for attempt 41. | A broken launcher or stale request cannot confirm B. An optional shell failure cannot block acceptance. Only a complete acceptance selects B/8. |
-| 05-F · B3–B6 | Rotate policy from 1 through 2 to 3, revoke A, then fail B. Restore an old checkpoint and offer previously trusted repair media. | Policy 3 survives. Recovery rejects revoked content. User data and permanent developer status survive. |
-| 05-G · B1, B5–B6 | Damage the preferred recovery copy, then simulate a hang and interrupt an offline repair. Cut power during replacement of the inactive copy. | A permitted complete copy remains reachable. A successful repair starts a fresh trial. No on-device qualification boot is required. |
+| 05-F · B3–B6 | Rotate 1 → 2 → 3. Retire A's signer, withdraw A and fail B. Restore an old checkpoint and offer a new package signed only by the former signer. | A/7 starts offline with a warning. Keep 3. Decline the new package. Preserve user data and developer status. |
+| 05-G · B1, B5–B6 | Damage the preferred recovery copy, then simulate a hang and interrupt an offline repair. Cut power during replacement of the inactive copy. | A complete, verified copy remains reachable. A successful repair starts a fresh trial. No on-device qualification boot is required. |
 | 05-H · B1, B3 | Offer a local build to a reduced-protection release and then to a deliberately converted developer installation. | Only the explicit developer selection may run the local build. Neither path silently changes installation mode. |
-| 05-I · B2–B5 | Confirm B, then fail migration, fail a required machine service or reset before acceptance. Repeat with only a damaged user preference. | The first three preserve B’s system result and use permitted A/7 or verified recovery. No retry. The last permits B/8 acceptance. |
+| 05-I · B2–B5 | Confirm B, then fail migration, fail a required machine service or reset before acceptance. Repeat with only a damaged user preference. | The first three preserve B’s system result and use verified A/7 or verified recovery. No retry. The last permits B/8 acceptance. |
 | 05-J · B5 | Interrupt each step from the epoch write to publication of the complete snapshot set. Repeat after retirement. | No partial set counts toward retirement. No discarded pair becomes selectable. Both independent recovery images remain available. |
-| 05-K · B1–B2 | Compare a reset at Ready 40 with loss of the mark after B starts. Tear just the first successor slot with two matching VPB close records. Try one surviving checkpoint, an unreadable selected file, conflicting copies, missing `CONFIG:` and a restored disk with independent evidence of 41. | A verified current 41 spends the attempt. Never use an older 40 to fill a gap. One unresolved slot blocks a new trial. With uncertain boot history and intact current trust, enter verified recovery. With unknown mode or policy, stop. Disclose the indistinguishable disk-only case. |
+| 05-K · B1–B2 | Compare a reset at Ready 40 with loss of the mark after B starts. Tear just the first successor slot with two matching VPB close records. Try one surviving checkpoint, an unreadable selected file, conflicting copies, missing `CONFIG:` and a restored disk with independent evidence of 41. | A verified current 41 spends the attempt. Never use an older 40 to fill a gap. One unresolved slot blocks a new trial. With uncertain boot history and intact current trust, enter verified recovery. Apply B1 to lost trust. Disclose the indistinguishable disk-only case. |
+| 05-L · B1, B6 | Interrupt every operation in the rotation table. Leave 1 and 2 both credible, first with a common recovery image and then with only images valid under one policy each. | Only an image verified under both policies can enter restricted recovery. No ordinary handoff, guessed policy or downgrade. Without a common image, stop and explain. |
+| 05-M · B1, B6 | Lose `SYSTEM:` and `CONFIG:`. Select each recovery copy with writes disabled. Supply a blank target and disconnect the network. | Verify each from loader trust. On owner request install a minimal system under its separate manifest. Preserve `USER:` and grant no machine authority from it. |
+| 05-N · B3–B5 | After B/8 succeeds, withdraw A and issue a warning naming its exact contents. Select retained A/7 offline. Repeat after altering an executable in A. | The intact pair boots without forced action. Detect the substitution independently of any advisory. |
 
 07 owns the enforcement of startup grants and watchdog handoff. 08 must demonstrate durable file updates, compatibility with the oldest supported loader and reclamation of unused snapshots. The installation must keep recovery discoverable independently of `CONFIG:` damage. 10 defines the trusted service checks, fallback to the built-in shell and user-facing diagnostics.
