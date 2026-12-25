@@ -124,11 +124,43 @@ The shell supplied with **DOS**. Its protected copy remains available if a chose
 
 **Machine monitor**
 
-A developer facility with unrestricted access to the running system. Ordinary **inspection** uses the read-only interface of the responsible Executive service.
+The microkernel’s own developer interface for examining and changing the running machine. Its authority extends to the whole machine, while ordinary **inspection** is read-only and limited by the caller’s **grant**.
 
 **Stage 0 monitor**
 
-The interactive test facility of **Stage 0**. Its name alone implies neither the authority of the **machine monitor** nor the services of the **DOS** prompt.
+The **machine monitor** in its first role as the interactive console for **Stage 0**, available before the first **process** exists.
+
+**Developer console**
+
+The console whose possession authorizes control of the **machine monitor** while it is armed. An ordinary **grant** to a console **stream** carries only the allowed byte operations.
+
+**Monitor-entry grant**
+
+A **grant** that allows its holder to request entry to an armed **machine monitor**. The operator retains command authority at the **developer console**.
+
+**Monitor buffer**
+
+A named, bounded region of volatile memory that the **machine monitor** owns independently of the **processes** using it. A program can receive a **stream** backed by the buffer.
+
+**RUN**
+
+The **machine monitor** operation that starts a program in an isolated **process** under microkernel supervision.
+
+**BREAK**
+
+A serial line condition that requests entry to the **machine monitor** on an enabled **developer console**. Every byte value, including zero, remains available to a **stream**.
+
+**CONT**
+
+The **machine monitor** operation that resumes an interrupted execution context when the microkernel can safely restore it.
+
+**ABORT**
+
+The **machine monitor** operation that terminates a suspended test started with **RUN**. Its **monitor buffers** survive termination.
+
+**GO**
+
+The **machine monitor** operation that hands control of the machine directly to code at an operator-selected address. The operator assumes responsibility for what happens next.
 
 ### Memory
 
@@ -284,7 +316,7 @@ A **property** derived from a **stream** by an **access method**. Its value come
 
 **Stream**
 
-The common byte I/O primitive in **DOS**, an **object** that supplies or accepts a sequence of bytes. Its **interfaces** and the caller’s **grant** determine whether the caller can read, write, seek or replay those bytes.
+The common byte I/O primitive of the **machine monitor** and **DOS**, a stream supplies or accepts a sequence of bytes. When the **Executive** exposes a stream as an **object**, its **interfaces** and the caller’s **grant** determine whether the caller can read, write, seek or replay those bytes.
 
 **Virtual stream**
 

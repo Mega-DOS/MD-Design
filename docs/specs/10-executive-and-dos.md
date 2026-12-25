@@ -313,7 +313,7 @@ For the [09 build](09-native-tools.md#n1--a-build-on-the-workstation), put the b
 - **Cancel.** Require independent authority to cancel this job. The displayed number only selects an entry. A stale selection must never cancel a replacement job. A read-only inspector can run the first command and must be refused the second. Job cancellation can terminate its member processes. A call into another job gives the caller no authority to terminate a service worker.
 - **Finish.** Distinguish accepting cancellation from completing it. Revoke the build’s derived grants, including those held by longer-lived services. Account for any pages still reachable by a device. Preserve the editor and unrelated jobs under [01 J2–J4](01-jobs-and-memory.md#j2--delegation).
 
-On a consumer system these operations must work with the machine monitor entirely absent. A developer installation gives the shell no automatic monitor access.
+On a consumer system these operations must work with the machine monitor entirely absent. A developer installation gives the shell no automatic monitor access. A debugger may [request entry](07-microkernel-and-hal.md#machine-monitor) on an armed boot through a specific monitor-entry grant. Neither a console stream nor a job inspection or cancellation grant authorizes that request.
 
 ## E4 · Opening a file and starting a program
 

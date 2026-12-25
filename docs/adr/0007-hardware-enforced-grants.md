@@ -8,6 +8,14 @@
 
 [The same instructions at all four rings](../../research/x86-protection.md#what-the-guest-actually-did) showed that rings 1 and 2 could overwrite a supervisor queue even though they could not read the page table register. Ring 3 protected the queue and still allowed the kernel to grant and revoke access to one serial port. This preserves the microkernel boundary while making direct I/O practical.
 
+## How do we test the first process?
+
+The [Stage 0 machine monitor](../specs/07-microkernel-and-hal.md#machine-monitor) is the microkernel’s developer interface. It must be able to diagnose a failure to start even the first user process. Keep the monitor in ring 0 with a minimal polled serial path in the HAL during bring-up. Consumer builds omit the monitor and all entry paths.
+
+**While the monitor is armed, the HAL alone controls the designated UART and its interrupt.** The [COM1 experiment](../../research/serial-break.md) delivered BREAK to ring 0 while ring 3 was busy. Even a transmitter status check can clear the BREAK indication. Giving a second reader direct access would make entry depend on that reader’s cooperation.
+
+Keep the console driver and service in ring 3. Give them an ordinary byte stream through the HAL while the monitor is armed. Once disarmed, the port is eligible for direct grants under the [device takeover rules](../specs/02-reference-machine.md#m4--from-disk-loader-to-independent-operation). Other ports follow the ordinary driver model throughout.
+
 ## How much access?
 
 Compare every operation the hardware permits with the rights in the grant. For example, an x86 I/O permission bit permits both reads and writes. A read-only grant must use a narrower mechanism, a trusted intermediary or no access. Apply the same test to every register on a mapped page and every operation a command queue can initiate.

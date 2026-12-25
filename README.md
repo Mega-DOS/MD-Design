@@ -21,7 +21,7 @@ Design documentation for Mega-DOS.
 
 Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The execution ABI and boot policy can then be reviewed in parallel. They meet when the loader hands the selected image to the microkernel.
 
-The [first-run design review](docs/first-run-review.md) traces the path from the serial monitor through both self-hosting tests. The drafts cover more than Stage 0. Settle the interfaces that must survive the bootstrap now and implement only what the current tools need.
+Start with the [current implementation review](docs/first-run-review.md#where-we-stand) for measured results, open tickets and the next boot test. The [first-run design review](docs/first-run-review.md#what-counts-as-a-first-run) traces the path from the serial monitor through both self-hosting tests. Settle the interfaces that must survive the bootstrap now and implement only what the current tools need.
 
 | Draft | Question it answers | Informs |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ The [first-run design review](docs/first-run-review.md) traces the path from the
 | [09 · Native tools](docs/specs/09-native-tools.md) | How can the workstation build and check its own system and tools within 128 MiB? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 | [10 · Executive and DOS](docs/specs/10-executive-and-dos.md) | How do Executive services, a replaceable shell and everyday tools make a usable personal system? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 
-The acceptance cases describe work to verify. Implementation results belong with the corresponding [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues). Specification numbers identify documents independently of issue numbers.
+The acceptance cases describe work to verify. Track design decisions in [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues) and implementation work in [MD-Core issues](https://github.com/Mega-DOS/MD-Core/issues). Link measured results back to the corresponding decision. Specification numbers identify documents independently of issue numbers.
 
 ## Design research
 
@@ -44,6 +44,7 @@ The acceptance cases describe work to verify. Implementation results belong with
 - [File records and snapshots](research/filesystem-formats.md) compares APFS, Btrfs and NTFS. The [plain file experiment](research/plain-file-costs.md) measures how attribute packing and inline contents affect a proposed layout.
 - [AArch64 checksum options](research/filesystem-formats.md#aarch64-checksum-options) compares scalar CRCs on 4 KiB blocks and measures code size for the Cortex-A53.
 - [What do four x86 rings buy Mega-DOS?](research/x86-protection.md) tests page and I/O permissions at each ring and examines the remaining controls for drivers and IPC.
+- [Can the Stage 0 monitor detect a serial BREAK?](research/serial-break.md) tests both QEMU input paths and the return to a busy ring 3 loop with a [reproducible probe](scripts/probe-uefi/serial-break.py) under the [MIT License](scripts/LICENSE).
 - [Small 64-bit UEFI machines](research/small-uefi.md) measures disk boot and loader memory on QEMU Q35 and Arm virt, with a repeatable probe for each.
 - The [QEMU Arm virt storage review](research/virt-storage.md) compares DMA isolation on the PCI and MMIO paths and proposes a first-read experiment.
 - [Scheduling priorities](research/scheduling-priorities.md) compares Linux, Windows, macOS and QNX for interactive work, audio and window composition.

@@ -26,11 +26,85 @@ The bootstrap core remains resident for the life of the system. Keep a mechanism
 
 Apply [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) to all privileged code, including any future nanokernel or hypervisor. Keep the assembly boundary small enough to audit and rebuild. Executive services may use C23 and Objective-C23. Only selected critical services and explicitly designated user programs require static stack proofs in user space. Isolation and DMA policy still apply to every driver.
 
-Consumer builds must omit the machine monitor and its entry points, including fault and emergency paths. A diagnostic tool may report a fault through authorized read-only inspection. Keep private buffers, usable handles and raw memory out of that report. A developer build may include the monitor under [03 T4](03-installation-trust.md#t4--scope-of-trust). A guest monitor cannot override host grants.
+### Machine monitor
+
+The Stage 0 monitor is the microkernel’s own interactive developer interface. It runs in ring 0 on the reference machine. Establish protected mappings, exception handling and [device containment](02-reference-machine.md#m4--from-disk-loader-to-independent-operation) before offering the first prompt. Exercise the machine before scheduling, IPC, the first user process or storage services are available. Apply the privileged language rules and stack proof in [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) to the monitor itself.
+
+**Startup.** Always arm the monitor on the temporary Stage 0 image. For an installed developer build, require explicit selection at boot. The choice holds for that boot. After successful native initialization, announce the monitor, version, architecture, memory available to the operator, console and BREAK status. Use `*` as the prompt. `HELP` lists the commands available at the current stage of initialization. If a test cannot run, identify the missing prerequisite and return to the prompt.
+
+**Streams.** The command processor is the first client of a freestanding restricted-C stream library. Start with the HAL’s [polled serial path](../adr/0007-hardware-enforced-grants.md#how-do-we-test-the-first-process) and bounded memory streams. Neither requires dynamic allocation or an Executive object. A routine that displays memory can send its result to either destination. Later, expose the same byte operations through Executive grants.
+
+**Local text.** After serial bring-up, send human-readable monitor output to both the serial stream and a [framebuffer console](02-reference-machine.md#first-local-display) when available. Keep framed transfers on their designated stream alone. A missing display must leave serial usable. The HAL supplies a validated mapping. Share one freestanding text renderer between the monitor and the eventual console service. Each caller supplies its own surface, font and rendering state. Hardware discovery, mappings and grants stay outside the renderer.
+
+**Developer console.** Possession of the designated developer console authorizes full monitor control while armed. On the reference machine this includes the host end of COM1. Protect access to that connection accordingly. The HAL retains exclusive control of the UART and its interrupt even when the prompt is inactive. Ordinary console clients exchange bytes through the ring 3 console service. A grant for that traffic gives no access to the UART registers, BREAK generation or monitor commands.
+
+**Machine state.** On entry from a running system, preserve the interrupted context, suspend ordinary execution and give the monitor exclusive control. Stopping the scheduler cannot stop a device. Account for in-flight DMA and pending media operations under K6. If safe containment fails, follow [K7](#k7--recovery-or-system-stop) immediately. On a developer panic, preserve the fault state and enter on an independent, budgeted emergency stack when safe. Inspection cannot by itself make a damaged system safe to resume.
+
+**Memory.** Show the selected address space. The operator can inspect processor state, examine and change physical RAM, and select a virtual address space, including a process’s mappings once processes exist. Report an unmapped address at the prompt. Require an explicit device operation for registers with possible side effects. An ordinary memory display must never read them incidentally.
+
+**Interruption.** On an enabled developer console, serial BREAK requests entry even while an ordinary program spins. Preserve the interrupted context before accepting commands. A literal NUL or any other stream byte has no such power. On [Q35](../../research/serial-break.md#what-interrupted-the-guest), check for a pending UART cause and save the first line status sample before consuming data or polling the transmitter. A BREAK interrupt is maskable. A program running under `GO` can disable it.
+
+| Operation | Who controls execution | What the operator can expect |
+| --- | --- | --- |
+| `RUN` | The microkernel launches a program from memory in an isolated ring 3 process once protection and preemption work. | No filesystem or DOS launcher is required. A contained fault or interruption of a runaway process returns control to the monitor. |
+| `CONT` | The microkernel restores the saved execution context and resumes the interrupted work. | Refuse if the context is absent or safe resumption cannot be established. Never substitute a jump to an address. |
+| `ABORT` | The microkernel terminates the suspended test started by `RUN`. | Revoke its grants and reclaim its resources once safe. Preserve the monitor’s buffers. Refuse when there is no suspended test. |
+| `GO` | The developer explicitly hands privileged control to the selected address. | The [privileged stack proof](06-base-languages.md#c6--recursion-and-assembly) ends at handoff. There is no guarantee of isolation, interruption, return or safe resumption. |
+
+BREAK during `RUN` suspends the test with its grants and partial output intact. Keep its buffers in use through the stop. The operator can inspect the test before choosing `CONT` or `ABORT`. BREAK during a serial transfer follows the [transfer abort rules](#commands-and-serial-transfer) instead.
+
+**Entry from DOS.** Require a live, specific monitor-entry grant and an armed developer boot. Check both in the microkernel before suspending anything. A successful request transfers interaction to the developer console. It gives the requester no way to feed commands to the prompt. Physical BREAK works independently. An ordinary diagnostic command receives only its own grants.
+
+Retain the monitor for developer builds after Stage 0. Consumer builds must omit the machine monitor and its entry points, including fault and emergency paths, under [03 T4](03-installation-trust.md#t4--scope-of-trust). Keep private buffers, usable handles and raw memory out of read-only inspection reports. A guest monitor cannot override host grants.
+
+#### Running tools from memory
+
+The monitor owns a flat set of named memory buffers. Names are case-insensitive ASCII with no paths or directories. Keep buffers until explicit removal or reset, independently of the programs that use them. Resolve names at launch and pass the selected streams through the ordinary [A5 launch record](04-execution-abi.md#launch-record). A program receives only its granted operations. It gains no authority to look up another buffer by name.
+
+For a compiler test, give the process read access to the source stream, write access to a bounded output stream and a distinct diagnostic stream. The monitor retains the backing storage. Release the test’s references only after its access has ended. Abort of an export releases the transfer’s use of the buffer and leaves the source intact.
+
+| Command | Effect |
+| --- | --- |
+| `CREATE SOURCE 64K` | Reserve the full capacity in RAM and charge it under [02 M3](02-reference-machine.md#m3--physical-accounting). Reject an existing name, overflow or insufficient memory. Never grow automatically. |
+| `BUFFERS` | List name, actual length in bytes, capacity and state. Distinguish empty, in use, complete and incomplete. A successful zero-byte artifact is complete. |
+| `DROP SOURCE` | Refuse while a user still holds the buffer, including a suspended test. Otherwise release the name and backing memory. |
+
+Read capacities in decimal bytes. In commands, `K` multiplies by 1,024 and `M` by 1,048,576. Check the multiplication before reserving memory. Thus `64K` and `65536` request the same capacity. The wire size field accepts decimal digits only.
+
+For example, the following session reserves 192 KiB for two empty buffers and releases the second. The prompt belongs to the monitor.
+
+```text
+* CREATE SOURCE 64K
+* CREATE ASSEMBLY 128K
+* BUFFERS
+NAME          LENGTH   CAPACITY   STATE
+SOURCE             0      65536   EMPTY
+ASSEMBLY           0     131072   EMPTY
+* DROP ASSEMBLY
+*
+```
+
+**Preserve existing work.** Start a new output in an empty buffer. To replace a result, choose another name or explicitly drop and recreate the original. Neither a new upload nor a tool launch can silently overwrite an existing result.
+
+**Completion.** For example, run a compiler with `SOURCE` as input, `ASSEMBLY` as output and a separate diagnostic stream. Once the compiler succeeds and all output is complete, the operator can export the assembly or pass the same buffer to the assembler. Export only the produced bytes. Keep unused capacity and diagnostics out of the artifact.
+
+**Failure.** Preserve partial output for inspection or explicit diagnostic extraction. A failed or truncated write makes the result incomplete even if the producer later reports success. A fault, failed exit or `ABORT` also leaves unfinished output incomplete. Require complete results for `SAVE`, program launch and subsequent tool input. Only explicit `DUMP` exports an incomplete result for diagnosis. Preserve its incomplete status on both sides, even after successful delivery.
+
+These buffers suffice for the [first tool tests](09-native-tools.md#stage-0--replacing-the-tools). Stage 0 exit still requires reopening saved work after a reset.
+
+#### Commands and serial transfer
+
+Accept case-insensitive ASCII command names. ASCII is a subset of [UTF-8](https://www.rfc-editor.org/rfc/rfc3629.html#section-3), the native text encoding. Read addresses and memory values as hexadecimal by default. Read a transfer size as a decimal byte count.
+
+Use the [MD-Core serial protocol](https://github.com/Mega-DOS/MD-Core/blob/main/monitor/serial-protocol.md) for the exact frame, CRC coverage, reply bytes and worked examples. A transfer owns the serial stream until completion or recovery. Count payload bytes, allow every byte value and never feed payload or delayed input to the command interpreter.
+
+**Abort and resynchronize.** BREAK during transfer aborts that attempt. A timeout cannot restore command mode. Stop transmission and clear pending traffic in both directions. If either side cannot establish a clean boundary, reset the connection. Only then accept a fresh host ENQ, return ACK and issue the prompt. A synchronization ACK cannot complete a transfer.
+
+Use raw COM1 and a separate QMP connection for automated QEMU runs. See [the BREAK experiment](../../research/serial-break.md#how-the-host-sends-break) for host quoting and interrupt delivery.
 
 ## K2 · From handoff to the first independent read
 
-**Stage 0.** A temporary boot image can stop at an interactive COM1 test before storage is ready. Exercise entry, memory protection, interrupt delivery and serial I/O with the HAL and microkernel. For a test without storage, keep the controller contained. The [monitor design](https://github.com/Mega-DOS/MD-Design/issues/31) must specify its commands, authority and console handoff. A later diagnostic launched from DOS receives only its granted access. Starting it cannot confer machine monitor authority.
+**Stage 0.** A temporary boot image can stop at an interactive COM1 test before storage is ready. Exercise entry, memory protection, interrupt delivery and serial I/O with the HAL and microkernel. For a test without storage, keep the controller contained. The [monitor review](https://github.com/Mega-DOS/MD-Design/issues/31) defines the first interaction. The [boot review](https://github.com/Mega-DOS/MD-Design/issues/11) must pin its entry contract and the evidence of containment required before the prompt.
 
 For the first read, include the supervisor, console driver and service, NVMe driver and file service with the monitor available. Keep the path independent of the DOS interpreter, name lookup, demand paging and swap. The following sequence covers this storage path and subsequent boots.
 

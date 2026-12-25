@@ -4,6 +4,62 @@
 
 Use [Wayfinder](https://github.com/Mega-DOS/MD-Design/issues/1) to settle one component at a time. The [numbered specifications](../README.md#draft-specifications) define the contracts. The runs below propose ways to collect evidence. Host experiments and [firmware probes](../research/small-uefi.md) check individual assumptions. The native monitor, first storage read and both self-hosting tests still need demonstration.
 
+## Where we stand
+
+**24 December 2026 · Stage 0, before the first native prompt.** The [monitor review](https://github.com/Mega-DOS/MD-Design/issues/31) has settled the operator interface and its authority. The first implementation should prove one round trip through a real boot program, HAL and microkernel. [MD-Core](https://github.com/Mega-DOS/MD-Core) has component boundaries, glossaries, private object kinds and a [serial protocol](https://github.com/Mega-DOS/MD-Core/blob/main/monitor/serial-protocol.md) with host checks. The QEMU guests below are diagnostics built in MD-Design.
+
+| Area | Evidence so far | What remains to prove |
+| --- | --- | --- |
+| Boot | [Named EFI option, GPT and one-shot selection](../research/small-uefi.md#booting-through-a-named-efi-option) on Q35. The 128 MiB run has enough memory to reach the loader. | A native entry contract, a complete physical memory ledger and safe retirement of firmware state. The workstation’s peak footprint is unknown. |
+| Isolation | [Ring and I/O tests](../research/x86-protection.md#what-the-guest-actually-did) exercised supervisor pages and port permission changes. | Protected native mappings and exceptions, device containment, preemption and revocable grants under real work. |
+| Storage takeover | [Firmware exit](../research/x86-protection.md#what-uefi-left-running) left NVMe enabled with bus mastering permitted and VT-d translation off. | Prove old queues cannot touch reclaimed memory. Later, restrict native DMA and show an independently identified read and a refused transfer. |
+| Monitor | [Twenty BREAK deliveries](../research/serial-break.md#what-interrupted-the-guest) interrupted a busy ring 3 loop. Both host paths carried all 256 byte values. [A separate guest](../research/small-uefi.md#one-glyph-after-firmware-exit) drew one glyph. | Native command dispatch, safe stop and resume, failed tests, serial recovery with queued input and a shared text renderer. |
+| Jobs, IPC and storage | The [earlier decisions](https://github.com/Mega-DOS/MD-Design/issues/1) cover grant identity, pinned replies, worker loss, publication and recovery. [Host storage models](../research/block-reuse.md) exercised interruption and reuse. | Concurrent kernel behavior, actual driver failure, persistence across reset and device-level power loss. Stage 0 still needs a writable workspace choice. |
+| Toolchain | [Compiler research](../research/native-compiler.md) and the [language rules](specs/06-base-languages.md) establish comparisons and proof obligations. | Select the compiler using actual bootstrap sources. Build and run the replacement tools locally, then repeat without seeds. |
+
+### First native round trip
+
+1. **Boot from the disposable Q35 disk.** Use one x86-64 CPU, 128 MiB, OVMF, COM1 and NVMe. Record the boot source and memory map. Keep RAM resident. Start without a filesystem service, DOS, local display or user process.
+2. **Earn the prompt.** Establish a bounded bootstrap stack, protected mappings and fault handling. Account for the handoff and every live range. Contain the inherited controller before reusing memory or accepting commands. On failure follow [07 K7](specs/07-microkernel-and-hal.md#k7--recovery-or-system-stop). A warning followed by the prompt fails this test.
+3. **Exercise one failure.** After firmware I/O ends, require the native banner and `*`. Send `HELP`. Request a deliberately failing, contained monitor test. Check for a specific failure and a fresh prompt. Send `HELP` again. Use a serial transcript to distinguish a working interpreter from a boot banner or reboot.
+4. **Measure and repeat.** Record image size, live frame ownership, stack bounds, time to prompt and command latency. Repeat with containment deliberately unavailable and require no prompt. Once the working path survives both runs, add the [local display](specs/02-reference-machine.md#first-local-display) while keeping the serial test.
+
+**Proposed test transcript.** This is an acceptance example. The host records each direction separately. The example omits measured banner fields. `TEST FAIL` is a fixture that returns a controlled error inside the monitor. It requires developer control and launches no process.
+
+```text
+guest   MEGA-DOS MACHINE MONITOR
+guest   *
+host    HELP
+guest   HELP  TEST FAIL
+guest   *
+host    TEST FAIL
+guest   FAIL  expected test failure
+guest   *
+host    HELP
+guest   HELP  TEST FAIL
+guest   *
+```
+
+Before isolated launch is available, attempting `RUN` must report the missing prerequisite. Later, use [02-M](specs/02-reference-machine.md#acceptance-cases) to distinguish this simple error return from containing a real fault in a supervised process.
+
+**The next design decision belongs to the boot review.** [04 A4](specs/04-execution-abi.md#a4--handoff-directory) requires a kernel and an initial process module. A monitor can run before a supplied process starts, but an image containing only the kernel cannot satisfy that rule. Decide how the temporary image identifies itself, what startup records it may omit and how the installed path stays strict. Pin the entry registers, platform description, explicit arming indication and evidence of containment together. An installation’s developer flag alone cannot arm the monitor.
+
+### Work remaining on the map
+
+The [live map](https://github.com/Mega-DOS/MD-Design/issues/1) owns ordering, blockers and assignees. The monitor decision leaves 23 design questions. Resume the assigned [boot and device takeover review](https://github.com/Mega-DOS/MD-Design/issues/11) with the [first native round trip](#first-native-round-trip). The first unassigned child with no open blocker at review time was [descriptors and streams](https://github.com/Mega-DOS/MD-Design/issues/32).
+
+| Scope | Open design work |
+| --- | --- |
+| First boot | [Boot and device takeover](https://github.com/Mega-DOS/MD-Design/issues/11), [minimum component inventory](https://github.com/Mega-DOS/MD-Design/issues/20) |
+| Stage 0 program interfaces | [Descriptors and streams](https://github.com/Mega-DOS/MD-Design/issues/32), [handle exhaustion](https://github.com/Mega-DOS/MD-Design/issues/14), [launch and output ownership](https://github.com/Mega-DOS/MD-Design/issues/15), [pipes](https://github.com/Mega-DOS/MD-Design/issues/33) |
+| Stage 0 storage | [Startup recipes and first read](https://github.com/Mega-DOS/MD-Design/issues/13), [write authority](https://github.com/Mega-DOS/MD-Design/issues/18), [writable filesystem](https://github.com/Mega-DOS/MD-Design/issues/34) |
+| Stage 0 tools | [Binary profile](https://github.com/Mega-DOS/MD-Design/issues/23), [stack proof](https://github.com/Mega-DOS/MD-Design/issues/24), [compiler comparison](https://github.com/Mega-DOS/MD-Design/issues/25), [replacement proof](https://github.com/Mega-DOS/MD-Design/issues/36) |
+| Transition | [Reach full C23 and Objective-C23](https://github.com/Mega-DOS/MD-Design/issues/35) |
+| Stage 1 workstation | [Authority before login](https://github.com/Mega-DOS/MD-Design/issues/37), [module boundaries](https://github.com/Mega-DOS/MD-Design/issues/38), [native disk](https://github.com/Mega-DOS/MD-Design/issues/12), [responsiveness](https://github.com/Mega-DOS/MD-Design/issues/16), [command exchange](https://github.com/Mega-DOS/MD-Design/issues/17) |
+| Stage 1 proof | [Paging under pressure](https://github.com/Mega-DOS/MD-Design/issues/19), [rebuild inventory](https://github.com/Mega-DOS/MD-Design/issues/39), [memory ledger](https://github.com/Mega-DOS/MD-Design/issues/21), [two offline rebuilds](https://github.com/Mega-DOS/MD-Design/issues/26) |
+
+Keep [Stages 2–5](future-goals.md) provisional. A framebuffer console does not pull a window system into Stage 0. [Owner control](adr/0005-owner-control-of-installed-software.md), system servicing and recovery remain distribution commitments. The temporary test image needs no installer.
+
 ## How to work on a component
 
 1. **Design.** Name the smallest operation the next component needs. Settle the inputs, outputs, authority, resource owner and failure behavior. Agree on one success case and a failure that could distinguish two implementations.
@@ -21,7 +77,9 @@ Start on the 128 MiB x86-64 machine with an interactive test. Keep all live stat
 
 | Milestone | Demonstration | Evidence to keep |
 | --- | --- | --- |
-| Serial monitor | A temporary boot program hands off to the HAL and microkernel. Send a command over COM1 after firmware I/O has ended. Run a test, report a failure and accept another command without a filesystem. | Machine and firmware identity, handoff, privilege and DMA state, serial exchange, interrupt trace and live frames. |
+| Serial monitor | A temporary boot program hands off to the HAL and microkernel. Observe the native banner and `*` prompt over COM1 after firmware I/O has ended. Ask for `HELP`, run a test, report a failure and accept another command without a filesystem. | Machine and firmware identity, handoff, privilege and DMA state, serial exchange, interrupt trace and live frames. |
+| [Local display](specs/02-reference-machine.md#first-local-display) | Next, display the native prompt and the result of a command entered over COM1. Repeat with the display absent. | Screen capture after firmware exit, serial transcript, display mode, memory cost and evidence of serial operation in both runs. |
+| Local keyboard | After text output works, exercise keyboard input without depending on firmware. Repeat without a keyboard. | Device and input path, test command, failure behavior and continued serial access. |
 | In-memory output | Let a tool emit into bounded memory. Extract the artifact through the monitor for inspection before storage works. | Producing tool, buffer size, actual length, exact bytes, separate diagnostics and behavior on overflow. |
 | First independent read | Add the supervisor, console driver and service, NVMe driver and file service with the monitor available. Retire firmware I/O. Read a known block with fresh queues, mappings and grants. Verify disk identity before writes. | Reservations, startup grants, serial log, permitted and denied transfers and block comparison. An image requiring storage must reject a missing driver. |
 | Writable workspace | Create a file, close it, reset and reopen it. Interrupt a replacement. | Selected disk and format, completed bytes, scratch space, retained output and known limits of the chosen format. |
@@ -67,7 +125,7 @@ Race owner loss against acceptance of a commit, then interrupt the write before 
 
 | When | Boundary | Smallest useful addition |
 | --- | --- | --- |
-| Before the first test | [04 A3](specs/04-execution-abi.md#a3--disk-loader-entry-and-kernel-entry), [07 K2](specs/07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) | Define the temporary boot image, monitor authority and serial path. Pin x86-64 entry, ACPI handoff, protection and which failures can still be reported. |
+| Before the first test | [04 A3](specs/04-execution-abi.md#a3--disk-loader-entry-and-kernel-entry), [07 K2](specs/07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) | Define the temporary boot image and its handoff profile. Pin x86-64 entry, ACPI handoff, protection and which failures can still be reported. Exercise the [first native round trip](#first-native-round-trip). |
 | Before the first read | [02 M2–M5](specs/02-reference-machine.md#m2--x86-64-reference-configuration), [04 A3–A4](specs/04-execution-abi.md#a3--disk-loader-entry-and-kernel-entry), [07 K2](specs/07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) | On `pc-q35-10.0`, pin the emulator and firmware builds, namespace identity and VT-d route. Check the named loader. Test replacement and fallback separately for P1. Demonstrate HAL takeover and forced stop with a dead driver. Write one bootable image map and startup recipe encoding. The 480-byte directory example tests offsets. Its recipe slots do not describe a bootable service. |
 | Before the first read | [01 J5](specs/01-jobs-and-memory.md#j5--admission-and-ordinary-allocation), [07 K3–K6](specs/07-microkernel-and-hal.md#k3--memory-and-authority) | Trace who can create an endpoint, redeem a recipe, map and pin a buffer, bind an interrupt, issue or revoke a grant and terminate a process. Give each operation a caller, input, failure and cleanup path. Account for all 32,768 frames with 4 KiB pages through handoff, the first read and cancellation. |
 | During Stage 0 design | [04 A5](specs/04-execution-abi.md#a5--program-launch), [09 N2](specs/09-native-tools.md#n2--from-source-to-a-program-unit) | Set the calling convention, trap and return path, descriptors, input, output, diagnostics, pipes and publication ownership. Trace one tool through its actual launch, handoff and failure paths. Pin the first assembly, COFF and PE32+ subset. |

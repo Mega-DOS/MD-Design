@@ -12,7 +12,7 @@ You save `COPY.C`, start a build with the optional restricted profile and keep e
 
 Develop the C compiler, assembler and linker one component at a time. For an early test the compiler can emit assembly directly to a bounded memory buffer. A serial monitor can export the exact bytes for inspection before a filesystem is available. Feed the same bytes to the assembler on the target when it is ready. Test object and executable output the same way. Buffering changes where the bytes go. The assembly and object formats in N2 still apply.
 
-**Proposed test.** Give the tool an output limit and keep diagnostics separate. Try an exact fit, one byte too little and interrupted extraction. Compare the exported length and contents. A partial result must never be mistaken for a usable next input. The [monitor contract](https://github.com/Mega-DOS/MD-Design/issues/31) must settle framing, access and lifetime.
+**Proposed test.** Launch the tool through [`RUN`](07-microkernel-and-hal.md#running-tools-from-memory) with an output stream backed by a named monitor buffer and separate diagnostics. After tool exit, compare the [exported bytes](07-microkernel-and-hal.md#commands-and-serial-transfer) with the assembler’s input. Try an empty artifact, an exact fit, one byte too little and interrupted extraction. A partial result must never be mistaken for a usable next input.
 
 **Stage 0 exit.** From local sources use the running tools to compile, assemble and link replacements for all three tools and any indispensable support. Repeat the build in a clean workspace with only the replacement tools and the original sources and build instructions. Withhold seed binaries, previous intermediate files and prebuilt libraries from the build. Track what actually ran and which inputs it consumed. Reopening saved artifacts must work across reset. Extracting results for comparison is useful. Sending them to a host to finish the build fails this test.
 
@@ -148,6 +148,8 @@ Use zero for the maximum over an empty set. Sequential calls reuse space. This s
 | `variable_entry` | 16 fixed plus an input-sized array | None | The frame report alone gives no upper bound. Linking with only this evidence fails. |
 
 **Nesting.** Include every permitted same-stack re-entry and the maximum nested exception or interrupt work that can overlap the interrupted code. Include context saves and any platform or firmware work on that stack. Prove separate kernel and interrupt stack bounds independently under [07 K3](07-microkernel-and-hal.md#k3--memory-and-authority).
+
+**Developer builds.** Include the monitor’s normal and panic entries and all work through the [explicit handoff](06-base-languages.md#c6--recursion-and-assembly). The evidence format must distinguish the terminal `GO` transfer from a missing indirect target. How to verify that distinction remains open. Consumer builds contain neither the transfer nor the monitor.
 
 **Failure.** Fail the link on incomplete entry coverage, an unresolved transfer, an unverified frame or nesting limit, arithmetic overflow or checker exhaustion. Identify the affected entry and the first unproved step where known. Never substitute a default stack size, a partial frame report or observed usage for missing evidence.
 

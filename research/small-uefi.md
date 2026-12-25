@@ -32,6 +32,14 @@ The [probe](../scripts/probe-uefi/probe.c) reads the [UEFI memory map](https://u
 
 **Display.** On Q35, VGA and a USB keyboard behind xHCI reduced free memory by about 0.27 MiB compared with serial alone. The display has separate device memory. On Arm, `ramfb` reduced the combined free and boot services count by 3 MiB compared with serial and the same NVMe disk. The tested `virtio-gpu-pci` exposed [UEFI graphics](https://uefi.org/specs/UEFI/2.11/12_Protocols_Console_Support.html#efi-graphics-output-protocol) but failed the linear framebuffer check. VGA and `ramfb` passed it. This checks mode metadata only. No pixels were drawn, keys read or device RAM counted as general-purpose RAM.
 
+### One glyph after firmware exit
+
+For the [first local display](../docs/specs/02-reference-machine.md#first-local-display) review, we ran a separate, temporary variant of [the EFI probe](../scripts/probe-uefi/probe.c). We used the same [QEMU build and x86 firmware](#repeat-the-experiment), 128 MiB, the GPT fallback path and VGA at PCI `00:02.0` without a USB controller. The probe copied the active mode before `ExitBootServices`. After successful exit it wrote a single white asterisk on black using CPU stores to display memory and reported on COM1.
+
+OVMF supplied 1280 × 800 pixels, 1280 pixels per scan line, format 1 and a 4,096,000-byte extent starting at `0x80000000`. The test accepted only direct 32-bit RGB or BGR modes with a valid extent. At (8, 64) it drew the eight rows `00 24 18 7E 18 24 00 00` scaled eightfold on each axis. All 4,096 pixels of that rectangle matched a QMP `screendump`. With VGA absent, the same image reported over COM1 and skipped the stores.
+
+This verifies the inherited display mode in the diagnostic. Testing a native mapping, arbitrary text, scrolling and continued interaction after the microkernel takes control remains ahead. The ordinary memory probe above still checks metadata only.
+
 ## What sets the lower limit?
 
 **Firmware version changes the available memory.** The table above uses EDK II 202608. For comparison, with both code and variables from [QEMU 10.0.0](https://github.com/qemu/qemu/commit/065e2ecf79cdf7da94542caab2b847de57035d8c) (EDK II 202408), serial and NVMe, the 64 MiB PC had 19.70 MiB free and the 128 MiB Arm guest had 94.35 MiB free. Using the same serial configurations with the newer firmware gave 15.99 and 91.46 MiB respectively. Pin the firmware as well as the board.
