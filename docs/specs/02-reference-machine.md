@@ -145,6 +145,8 @@ Use a shared freestanding bitmap renderer with a fixed-width font, foreground an
 
 **Proposed test.** Add VGA to the headless Q35 fixture. Show the banner, prompt and response to a command sent over COM1. Compare a screen capture with the serial transcript. Send a binary artifact and check that the text display does not render its payload. Exercise an unavailable or unsupported framebuffer and a stride larger than the visible width. Preserve serial interaction throughout.
 
+**Two-input test.** Check the [monitor guarantee](07-microkernel-and-hal.md#machine-monitor) with a keyboard attached. Type `TES` locally, run `MAP` over COM1 and finish `T FAIL` locally after scrolling. Repeat with a partial serial command and a local `HELP`. Compare replies and prompts on the wire and in guest video memory. Try splitting a scratch write across devices in both orders. The byte must stay unchanged. Send BREAK with both drafts pending and verify neither can be resumed.
+
 ## P1 · Two workloads to demonstrate
 
 **Scope.** P1 demonstrates interactive work and complete system self-hosting at Stage 1. Both rebuild generations reproduce the same Stage 1 base system. The second generation tests whether the tools produced by the first can do the job again.
