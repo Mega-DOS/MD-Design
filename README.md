@@ -36,6 +36,8 @@ See the [current implementation review](docs/first-run-review.md#where-we-stand)
 | [09 · Native tools](docs/specs/09-native-tools.md) | How can the workstation build and check its own system and tools within 128 MiB? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 | [10 · Executive and DOS](docs/specs/10-executive-and-dos.md) | How do Executive services, a replaceable shell and everyday tools make a usable personal system? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 | [11 · Datasets and RAM volumes](docs/specs/11-datasets.md) | Which file operations do the first tools need and which dataset features can wait? | [The fog](docs/future-goals.md#the-fog) |
+| [12 · Streams and pipes](docs/specs/12-streams-and-pipes.md) | Can the linker use the object if the compiler loses its log? How do aliases and live pipes behave? | [09 Native tools](docs/specs/09-native-tools.md) and [10 Executive and DOS](docs/specs/10-executive-and-dos.md) |
+| [13 · Kernel mechanisms and machine ports](docs/specs/13-kernel-and-ports.md) | Who owns a wakeup, a safe return to a process and the evidence from each UEFI boot? | [02 Reference machine](docs/specs/02-reference-machine.md) and [07 Microkernel and HAL](docs/specs/07-microkernel-and-hal.md) |
 
 The acceptance cases describe work to verify. Track design decisions in [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues) and implementation work in [MD-Core issues](https://github.com/Mega-DOS/MD-Core/issues). Link measured results back to the corresponding decision. Specification numbers identify documents independently of issue numbers.
 
@@ -78,6 +80,10 @@ The acceptance cases describe work to verify. Track design decisions in [MD-Desi
 [0008 · Build the first DOS workstation on Mega-DOS](docs/adr/0008-bootstrap-handoff.md) gives the disk loader and monitor a common kernel handoff and defines when the private bootstrap record expires.
 
 [0009 · Use one native filesystem with two backing stores](docs/adr/0009-native-filesystem.md) separates a published RAM file from a durable save.
+
+[0010 · Keep bytes, presentation and publication separate](docs/adr/0010-streams-and-presentation.md) explains independent stream outcomes and the switchable text layer.
+
+[0011 · Keep waiting in the kernel and machine state in the port](docs/adr/0011-kernel-boundary.md) brings forward an Arm boot test while preserving Q35 as the reference machine.
 
 ## License and attribution
 

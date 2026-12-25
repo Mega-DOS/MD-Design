@@ -226,7 +226,7 @@ An acyclic call graph bounds call depth. It cannot establish the size of a local
 
 The A3 firmware adapter needs to call services supplied at boot. Expose each such service to C through a named assembly entry with a fixed prototype. Limit the adapter to the designated firmware operation. Account for any permitted synchronous re-entry into Mega-DOS in the graph. Reject unknown re-entry and arbitrary caller-supplied branch targets. 07 covers exceptions and thread switches separately.
 
-**Developer monitor handoff.** The [machine monitor](07-microkernel-and-hal.md#machine-monitor) and its emergency stack require the same proof as the rest of the microkernel. Include all monitor work up to the explicit `GO` transfer. At that point the operator takes control of the machine. No bound is claimed for the destination or any subsequent execution. This handoff gives no exemption for an unknown call, tail call or callback within the system. `RUN` retains all normal launch and protection requirements.
+**Developer monitor handoff.** The [machine monitor](07-microkernel-and-hal.md#machine-monitor) and its emergency stack require the same proof as the rest of the microkernel. Include all monitor work up to the explicit `go` transfer. At that point the operator takes control of the machine. No bound is claimed for the destination or any subsequent execution. This handoff gives no exemption for an unknown call, tail call or callback within the system. `run` retains all normal launch and protection requirements.
 
 ## C7 · Enforcement and compiler selection
 

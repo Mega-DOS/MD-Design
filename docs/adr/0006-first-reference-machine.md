@@ -2,7 +2,7 @@
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
-**Accepted.** Build for x86-64 first. Use UEFI and NVMe on a QEMU Q35 PC so we can exercise the same loader architecture and storage protocol on the Intel laptops available for development. Keep AArch64, including a possible Raspberry Pi port, as a future target.
+**Accepted.** Build for x86-64 first. Use UEFI and NVMe on a QEMU Q35 PC so we can exercise the same loader architecture and storage protocol on the Intel laptops available for development. [ADR 0011](0011-kernel-boundary.md) brings forward a second UEFI boot on AArch64 for portability testing. A complete Arm workstation, including a possible Raspberry Pi port, remains a future target.
 
 The [first demonstration](../specs/02-reference-machine.md#m2--x86-64-reference-configuration) uses QEMU `pc-q35-10.0`, one x86-64 CPU, OVMF, ACPI and PCIe, Intel VT-d and a single NVMe controller with one namespace. Use a named UEFI boot option for `\EFI\MEGADOS\LOADER.EFI` on the GPT disk’s EFI System Partition. A dedicated disk also carries `\EFI\BOOT\BOOTX64.EFI`. Preserve other systems’ boot choices under [03 T1](../specs/03-installation-trust.md#installing-alongside-other-systems). Use COM1 for interaction and omit the network device.
 

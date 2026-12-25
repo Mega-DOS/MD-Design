@@ -12,4 +12,4 @@ The private `QMD0` record belongs to the single linked experiment. Retire it at 
 
 ## What counts as a boot?
 
-[GO](../specs/07-microkernel-and-hal.md#placing-and-starting-a-replacement) lets the developer surrender the machine for a quick test. A firmware boot of the same kernel exercises discovery and takeover that an already running monitor cannot reproduce. Keep the [real disk boots](../specs/09-native-tools.md#n5--proving-independence) in both workstation generations. Retire Stage 0 as a build dependency when Stage 1 takes over.
+[go](../specs/07-microkernel-and-hal.md#placing-and-starting-a-replacement) lets the developer surrender the machine for a quick test. A firmware boot of the same kernel exercises discovery and takeover that an already running monitor cannot reproduce. Keep the [real disk boots](../specs/09-native-tools.md#n5--proving-independence) in both workstation generations. Retire Stage 0 as a build dependency when Stage 1 takes over.

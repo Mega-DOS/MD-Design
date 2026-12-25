@@ -54,6 +54,18 @@ A program instance with a private address space inside a **job**. Its **threads*
 
 An independently scheduled execution path in a **process**. A thread may cooperate with cancellation and exit normally.
 
+**Notification**
+
+An authorized [wake-up indication](docs/specs/13-kernel-and-ports.md#notifications-and-signals) that a source needs attention. Several arrivals can share one indication. The source retains the work.
+
+**Signal**
+
+A request or event with a meaning assigned by the **Executive** or runtime. A **process** can handle one cooperatively.
+
+**Deadline**
+
+An absolute instant on a specified clock. A [timed wait](docs/specs/13-kernel-and-ports.md#waiting-and-time) uses a monotonic clock.
+
 **Service worker**
 
 A **thread** that receives calls or retirement notices for a service. Unexpected loss of a worker ends the service **process**.
@@ -142,7 +154,7 @@ A **grant** that allows its holder to request entry to an armed **machine monito
 
 A named, bounded region of volatile memory that the **machine monitor** owns independently of the **processes** using it. A program can receive a **stream** backed by the buffer.
 
-**RUN**
+**run**
 
 The **machine monitor** operation that starts a program in an isolated **process** under microkernel supervision.
 
@@ -150,19 +162,19 @@ The **machine monitor** operation that starts a program in an isolated **process
 
 A serial line condition that requests entry to the **machine monitor** on an enabled **developer console**. Every byte value, including zero, remains available to a **stream**.
 
-**CONT**
+**cont**
 
 The **machine monitor** operation that resumes an interrupted execution context when the microkernel can safely restore it.
 
-**ABORT**
+**abort**
 
-The **machine monitor** operation that terminates a suspended test started with **RUN**. Its **monitor buffers** survive termination.
+The **machine monitor** operation that terminates a suspended test started with **run**. Its **monitor buffers** survive termination.
 
-**PLACE**
+**place**
 
 The **machine monitor** operation that lays out an image in memory for inspection or execution without starting it.
 
-**GO**
+**go**
 
 The developer’s [unconditional surrender of the machine](docs/specs/07-microkernel-and-hal.md#placing-and-starting-a-replacement) to a selected image or entry point. Submitting the command ends any promise of recovery, including during preparation.
 
@@ -224,7 +236,7 @@ The set of **interfaces** and versions a service **grant** exposes for discovery
 
 **Inspection**
 
-A read-only **interface** supported by every exposed **object**. The owning service reports only facts visible through the caller’s **grant**. The DOS command [`INFO`](docs/specs/10-executive-and-dos.md#inspection-and-info) uses this interface.
+A read-only **interface** supported by every exposed **object**. The owning service reports only facts visible through the caller’s **grant**. The DOS command [`info`](docs/specs/10-executive-and-dos.md#inspection-and-info) uses this interface.
 
 **Open**
 
@@ -342,6 +354,22 @@ A **property** derived from a **stream** by an **access method**. Its value come
 
 The common byte I/O primitive of the **machine monitor** and **DOS**, a stream supplies or accepts a sequence of bytes. When the **Executive** exposes a stream as an **object**, its **interfaces** and the caller’s **grant** determine whether the caller can read, write, seek or replay those bytes.
 
+**Stream reference**
+
+A program’s local means of using a **stream** through a **grant**. Local aliases can share an **open** and its position.
+
+**Standard role**
+
+One of three optional [launch bindings](docs/specs/12-streams-and-pipes.md#standard-roles) for input (`i`), output (`o`) or diagnostics (`e`).
+
+**Virtual Network Terminal (VNT)**
+
+The switchable [text presentation](docs/specs/12-streams-and-pipes.md#presentation) a library supplies by default on **standard roles**.
+
+**Pipe**
+
+A bounded, one-way [stream](docs/specs/12-streams-and-pipes.md#live-pipes) that lets writers and readers work concurrently. Writers can have to wait for readers to make room.
+
 **Virtual stream**
 
 A **stream** whose bytes an **access method** supplies from another **stream**. An embedded thumbnail is one example.
@@ -433,6 +461,10 @@ The first **DOS** workstation built from **Stage 0** and capable of **self-hosti
 **Bootstrap core**
 
 The smallest part of the operating system needed to bring up the first isolated services. It remains resident as the microkernel.
+
+**Machine port**
+
+The [CPU, board and firmware support](docs/specs/13-kernel-and-ports.md#what-a-port-owns) needed to run Mega-DOS on one hardware configuration.
 
 **Hardware abstraction layer (HAL)**
 

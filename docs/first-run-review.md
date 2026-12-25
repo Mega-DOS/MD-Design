@@ -9,7 +9,7 @@ Use [Wayfinder](https://github.com/Mega-DOS/MD-Design/issues/1) to settle one co
 | Milestone | What must work | What can wait |
 | --- | --- | --- |
 | [Bring-up](#first-native-round-trip) | Boot the disposable image, contain devices and reach the microkernel’s monitor. | User processes, writable storage and unattended recovery. |
-| [Tool development](#stage-0--the-tools-replace-themselves) | Isolated `RUN`, rapid kernel tests with `GO`, named buffers, a small RAM tree and an independently verified storage path. | DOS, paging and a final disk format. |
+| [Tool development](#stage-0--the-tools-replace-themselves) | Isolated `run`, rapid kernel tests with `go`, named buffers, a small RAM tree and an independently verified storage path. | DOS, paging and a final disk format. |
 | [Toolchain self-hosting](specs/09-native-tools.md#stage-0--replacing-the-tools) | Reopen durable work after reset. Build and run the replacement tools, then repeat without the seeds. | Rebuilding the running boot program, HAL and microkernel. |
 | [First workstation](#from-tools-to-a-workstation) | Edit, build, package, boot and correct the first developer system on Mega-DOS. | The two subsequent Stage 1 rebuilds. |
 | [Stage 1 handoff](#a-usable-stage-1) | Prove interactive work and two complete offline rebuilds and boots with Stage 0 unavailable. | [Later filesystem administration](specs/11-datasets.md#the-fog) and [Stages 2–5](future-goals.md). |
@@ -23,7 +23,8 @@ Use [Wayfinder](https://github.com/Mega-DOS/MD-Design/issues/1) to settle one co
 | Boot | The [fallback EFI file](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/boot/README.md) links the boot code, HAL, microkernel and monitor. Its private `QMD0` v2 record includes the boot source and memory map. | Exercise [the common handoff](specs/04-execution-abi.md#bootstrap-handoff) with an independent kernel and startup modules. Reuse loader pages safely. |
 | Isolation | [Protected user tests](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/hal/docs/user.md) and [DMA checks](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/hal/docs/dma.md) exercise ring 3, allowed transfers and refusals outside a grant and after revocation. | Establish containment under real service traffic, interrupt routing, failed drivers and pending media operations. |
 | Storage takeover | A [built-in ring 3 driver](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/driver/docs/README.md) sets up fresh queues and polls for completion. The monitor can request a block and check disk identity. | Run the [full service read](specs/07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) and authorize a bounded writable workspace. |
-| Monitor | [COM1, keyboard and display](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/monitor/README.md) support inspection, BREAK and isolated program tests. [Program output](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/monitor/docs/program.md) uses a bounded stream. | Settle standard streams, exercise real tools, implement [PLACE and GO](specs/07-microkernel-and-hal.md#placing-and-starting-a-replacement) and compare a replacement with a disk boot. |
+| Monitor | [COM1, keyboard and display](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/monitor/README.md) support inspection, BREAK and isolated program tests. [Program output](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/monitor/docs/program.md) uses a bounded stream. | Exercise [independent results](specs/12-streams-and-pipes.md#independent-results), [case-sensitive commands](specs/12-streams-and-pipes.md#names-and-redirection) and real tools, implement [place and go](specs/07-microkernel-and-hal.md#placing-and-starting-a-replacement) and compare a replacement with a disk boot. |
+| Portability | The [firmware experiment](../research/small-uefi.md) provides a starting fixture. | [Boot both MD-Core targets](specs/13-kernel-and-ports.md#two-uefi-demonstrations). Retain Q35 as the Stage 0 reference. Check native Arm serial output after firmware exit and memory validation. |
 | Jobs, IPC and storage | The [earlier decisions](https://github.com/Mega-DOS/MD-Design/issues/1) cover grant identity, pinned replies, worker loss, publication and recovery. [Host storage models](../research/block-reuse.md) exercised interruption and reuse. | Concurrent kernel behavior, actual driver failure, persistence across reset and device-level power loss. Stage 0 still needs a writable workspace choice. |
 | Toolchain | [Compiler research](../research/native-compiler.md) and the [language rules](specs/06-base-languages.md) establish comparisons and proof obligations. | Select the compiler using actual bootstrap sources. Build and run the replacement tools locally, then repeat without seeds. |
 
@@ -31,26 +32,26 @@ Use [Wayfinder](https://github.com/Mega-DOS/MD-Design/issues/1) to settle one co
 
 1. **Boot from the disposable Q35 disk.** Use one x86-64 CPU, 128 MiB, OVMF, COM1 and NVMe. Record the boot source and memory map. Keep RAM resident. Start without a filesystem service, DOS, local display or user process.
 2. **Earn the prompt.** Establish a bounded bootstrap stack, protected mappings and fault handling. Account for the handoff and every live range. Contain the inherited controller before reusing memory or accepting commands. On failure follow [07 K7](specs/07-microkernel-and-hal.md#k7--recovery-or-system-stop). A warning followed by the prompt fails this test.
-3. **Exercise one failure.** After firmware I/O ends, require the native banner and `*`. Send `HELP`. Request a deliberately failing, contained monitor test. Check for a specific failure and a fresh prompt. Send `HELP` again. Use a serial transcript to distinguish a working interpreter from a boot banner or reboot.
+3. **Exercise one failure.** After firmware I/O ends, require the native banner and `*`. Send `help`. Request a deliberately failing, contained monitor test. Check for a specific failure and a fresh prompt. Send `help` again. Use a serial transcript to distinguish a working interpreter from a boot banner or reboot.
 4. **Measure and repeat.** Record image size, live frame ownership, stack bounds, time to prompt and command latency. Repeat with containment deliberately unavailable and require no prompt. Once the working path survives both runs, add the [local display](specs/02-reference-machine.md#first-local-display) while keeping the serial test.
 
-**Proposed test transcript.** This is an acceptance example. The host records each direction separately. The example omits measured banner fields. `TEST FAIL` is a fixture that returns a controlled error inside the monitor. It requires developer control and launches no process.
+**Proposed test transcript.** This example uses the target lowercase command spelling. The published Q35 monitor above still folds case. The host records each direction separately. The example omits measured banner fields. `test fail` is a fixture that returns a controlled error inside the monitor. It requires developer control and launches no process.
 
 ```text
 guest   MEGA-DOS MACHINE MONITOR
 guest   *
-host    HELP
-guest   HELP  TEST FAIL
+host    help
+guest   help  test fail
 guest   *
-host    TEST FAIL
+host    test fail
 guest   FAIL  expected test failure
 guest   *
-host    HELP
-guest   HELP  TEST FAIL
+host    help
+guest   help  test fail
 guest   *
 ```
 
-Before isolated launch is available, attempting `RUN` must report the missing prerequisite. Later, use [02-M](specs/02-reference-machine.md#acceptance-cases) to distinguish this simple error return from containing a real fault in a supervised process.
+Before isolated launch is available, attempting `run` must report the missing prerequisite. Later, use [02-M](specs/02-reference-machine.md#acceptance-cases) to distinguish this simple error return from containing a real fault in a supervised process.
 
 **Decision from [#11](https://github.com/Mega-DOS/MD-Design/issues/11).** A deliberate kernel-only bootstrap can omit startup recipes. The first independent replacement kernel or first startup process ends the private handoff exception. The installed profile always needs an initial process. See [ADR 0008](adr/0008-bootstrap-handoff.md).
 
@@ -61,7 +62,7 @@ The [live map](https://github.com/Mega-DOS/MD-Design/issues/1) owns ordering, bl
 | Scope | Open design work |
 | --- | --- |
 | First boot | [Minimum component inventory](https://github.com/Mega-DOS/MD-Design/issues/20) |
-| Stage 0 program interfaces | [Descriptors and streams](https://github.com/Mega-DOS/MD-Design/issues/32), [handle exhaustion](https://github.com/Mega-DOS/MD-Design/issues/14), [launch and output ownership](https://github.com/Mega-DOS/MD-Design/issues/15), [pipes](https://github.com/Mega-DOS/MD-Design/issues/33) |
+| Stage 0 program interfaces | [Handle exhaustion](https://github.com/Mega-DOS/MD-Design/issues/14), [launch and output ownership](https://github.com/Mega-DOS/MD-Design/issues/15), [live pipe launch and teardown](https://github.com/Mega-DOS/MD-Design/issues/33) (can follow sequential tools) |
 | Stage 0 storage | [Startup recipes and first read](https://github.com/Mega-DOS/MD-Design/issues/13), [write authority](https://github.com/Mega-DOS/MD-Design/issues/18), [RAM workspace](https://github.com/Mega-DOS/MD-Design/issues/40), [writable disk filesystem](https://github.com/Mega-DOS/MD-Design/issues/34) |
 | Stage 0 tools | [Binary profile](https://github.com/Mega-DOS/MD-Design/issues/23), [stack proof](https://github.com/Mega-DOS/MD-Design/issues/24), [compiler comparison](https://github.com/Mega-DOS/MD-Design/issues/25), [replacement proof](https://github.com/Mega-DOS/MD-Design/issues/36) |
 | Transition | [Reach full C23 and Objective-C23](https://github.com/Mega-DOS/MD-Design/issues/35), [build the first developer workstation](https://github.com/Mega-DOS/MD-Design/issues/41) |
@@ -77,7 +78,7 @@ Keep [Stages 2–5](future-goals.md) provisional. A framebuffer console does not
 3. **Profile.** Pin the machine, inputs and build. Record the result, elapsed time, peak RAM and any I/O or storage that matters. Measure both the component and the whole running system. Separate host measurements from guest evidence.
 4. **Refine.** Compare the results with the contract and budget. Correct the implementation or revisit the decision with the evidence. Repeat the test, link the result to the decision and keep it as a regression case before moving on.
 
-For example, settle how a client supplies a bounded output buffer before writing the compiler. Give the monitor a finished assembly listing to extract. Test an empty result, an exact fit, one byte too many and an interrupted transfer. Profile the buffer and serial path separately from compilation. The assembler can later consume the very same bytes. Settle stream ownership and failure semantics early, even when the first implementation can omit a pipe or disk backend.
+For example, test how a client supplies a bounded output buffer before writing the compiler. Give the monitor a finished assembly listing to extract. Test an empty result, an exact fit, one byte too many and an interrupted transfer. Profile the buffer and serial path separately from compilation. The assembler can later consume the very same bytes. Settle stream ownership and failure semantics early, even when the first implementation can omit a pipe or disk backend.
 
 ## What counts as a first run?
 
@@ -87,7 +88,7 @@ Start on the 128 MiB x86-64 machine with an interactive test. Keep all live stat
 
 | Milestone | Demonstration | Evidence to keep |
 | --- | --- | --- |
-| Serial monitor | A temporary boot program hands off to the HAL and microkernel. Observe the native banner and `*` prompt over COM1 after firmware I/O has ended. Ask for `HELP`, run a test, report a failure and accept another command without a filesystem. | Machine and firmware identity, handoff, privilege and DMA state, serial exchange, interrupt trace and live frames. |
+| Serial monitor | A temporary boot program hands off to the HAL and microkernel. Observe the native banner and `*` prompt over COM1 after firmware I/O has ended. Ask for `help`, run a test, report a failure and accept another command without a filesystem. | Machine and firmware identity, handoff, privilege and DMA state, serial exchange, interrupt trace and live frames. |
 | [Local display](specs/02-reference-machine.md#first-local-display) | Next, display the native prompt and the result of a command entered over COM1. Repeat with the display absent. | Screen capture after firmware exit, serial transcript, display mode, memory cost and evidence of serial operation in both runs. |
 | Local keyboard | After text output works, exercise keyboard input without depending on firmware. Repeat without a keyboard. | Device and input path, test command, failure behavior and continued serial access. |
 | In-memory output | Let a tool emit into bounded memory. Extract the artifact through the monitor for inspection before storage works. | Producing tool, buffer size, actual length, exact bytes, separate diagnostics and behavior on overflow. |
@@ -109,7 +110,7 @@ Iterate on the working tools until the workstation can take over. Define the ess
 
 | Milestone | Demonstration | Evidence to keep |
 | --- | --- | --- |
-| Working DOS | Reach the protected interpreter with no login or desktop. Navigate and change files, launch a fresh program, run `INFO`, cancel a busy job and reopen a saved revision after reset. | Module boundaries, system, machine and user authority, launch and cleanup trace. Repeat with denied access and a lost reply. |
+| Working DOS | Reach the protected interpreter with no login or desktop. Navigate and change files, launch a fresh program, run `info`, cancel a busy job and reopen a saved revision after reset. | Module boundaries, system, machine and user authority, launch and cleanup trace. Repeat with denied access and a lost reply. |
 | Development workstation | Edit in a full-screen text editor, compile, correct a diagnostic and run the result. Return to an intact unsaved edit while another job is busy. Exercise full C23 and Objective-C23 and virtual memory. | Language coverage, runtime and generator dependencies, protection checks, responsiveness, resident paths and paging costs. |
 | [P1 self-hosting](specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) | Demonstrate interactive work and two clean offline rebuilds and boots of the same Stage 1 base system. Deny increases and optional allocations. | Physical peaks, fixed swap reservation if used, paging traffic, diagnostics, build identities and surviving edits. Verify isolation on all three boots and a fresh read of each generation’s own data. Repeat with swap off and record shortfalls. |
 
@@ -122,12 +123,12 @@ Iterate on the working tools until the workstation can take over. Define the ess
 
 ## Walk one command through the system
 
-Use `COPY SRC:HELLO.C WORK:HELLO.C` as an illustrative command. Keep a reader open on the destination’s old revision.
+Use `copy SRC:hello.c WORK:hello.c` as an illustrative command. Keep a reader open on the destination’s old revision.
 
 1. Resolve the two roots in the job’s captured namespace. Identify the grants that authorize reading the source and replacing the destination. Deny the second right and check that the destination stays untouched.
-2. Trace the input, output and diagnostic grants. For a copy that publishes its own output, show how the file service issues the open and its nondelegable transaction directly to the program. Trace one short read and write through the file service and driver.
-3. Close the output explicitly. Verify that acknowledgment follows durable publication, the existing reader still sees the old revision and a fresh open sees the new one. Exit, collect the status, drain retirement notices and compare resource charges with the starting state.
-4. Record the save ID before close. Repeat with cancellation before delivery, a lost reply after publication and a reset between checkpoint copies. Compare the recovered revision and [receipt](specs/08-disk-and-recovery.md#save-receipts). Distinguish a surviving editor buffer from a live transaction. Verify that queries issue no second save.
+2. Request raw byte transfers. Trace the input, output and diagnostic grants. For a copy that publishes its own output, show how the file service issues the open and its nondelegable transaction directly to the program. Trace one short read and write through the file service and driver.
+3. Have the transaction owner explicitly close the output with save. Verify that acknowledgment follows durable publication, the existing reader still sees the old revision and a fresh open sees the new one. Exit, collect the status, drain retirement notices and compare resource charges with the starting state.
+4. Record the save ID before committing. Repeat with cancellation before delivery, a lost reply after publication and a reset between checkpoint copies. Compare the recovered revision and [receipt](specs/08-disk-and-recovery.md#save-receipts). Distinguish a surviving editor buffer from a live transaction. Verify that queries issue no second save.
 
 ## Regression case for publication ownership
 
@@ -146,7 +147,7 @@ Race owner loss against acceptance of a commit, then interrupt the write before 
 | Before an independent kernel | [04 A3–A4](specs/04-execution-abi.md#bootstrap-handoff), [07 K1](specs/07-microkernel-and-hal.md#placing-and-starting-a-replacement) | Encode the platform data and module inventory. Compare the kernel entry and live ranges from both origins. |
 | Before the first read | [02 M2–M5](specs/02-reference-machine.md#m2--x86-64-reference-configuration), [04 A3–A4](specs/04-execution-abi.md#a3--disk-loader-entry-and-kernel-entry), [07 K2](specs/07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) | On `pc-q35-10.0`, pin the emulator and firmware builds, namespace identity and VT-d route. Check the named loader. Test replacement and fallback separately for P1. Demonstrate HAL takeover and forced stop with a dead driver. Write one bootable image map and startup recipe encoding. The 480-byte directory example tests offsets. Its recipe slots do not describe a bootable service. |
 | Before the first read | [01 J5](specs/01-jobs-and-memory.md#j5--admission-and-ordinary-allocation), [07 K3–K6](specs/07-microkernel-and-hal.md#k3--memory-and-authority) | Trace who can create an endpoint, redeem a recipe, map and pin a buffer, bind an interrupt, issue or revoke a grant and terminate a process. Give each operation a caller, input, failure and cleanup path. Account for all 32,768 frames with 4 KiB pages through handoff, the first read and cancellation. |
-| During Stage 0 design | [04 A5](specs/04-execution-abi.md#a5--program-launch), [09 N2](specs/09-native-tools.md#n2--from-source-to-a-program-unit) | Set the calling convention, trap and return path, descriptors, input, output, diagnostics, pipes and publication ownership. Trace one tool through its actual launch, handoff and failure paths. Pin the first assembly, COFF and PE32+ subset. |
+| During Stage 0 design | [04 A5](specs/04-execution-abi.md#a5--program-launch), [09 N2](specs/09-native-tools.md#n2--from-source-to-a-program-unit) | Verify the calling convention, trap and return path against the [standard roles](specs/12-streams-and-pipes.md#standard-roles). Settle launch staging and publication ownership. Trace one tool through its actual launch, handoff and failure paths. Pin the first assembly, COFF and PE32+ subset. |
 | Before toolchain self-hosting | [06 C1](specs/06-base-languages.md#c1--what-the-bootstrap-must-build), [09](specs/09-native-tools.md#stage-0--replacing-the-tools) | Compare candidate compilers against the first real sources. Determine the minimum writable filesystem, required helper code, resident workspace and checks for critical outputs. |
 | Before a usable prompt | [03 T1–T2](specs/03-installation-trust.md#t1--what-belongs-to-an-installation), [05 B1–B3](specs/05-boot-policy.md#b1--trusted-inputs-at-loader-entry), [08 D1–D3](specs/08-disk-and-recovery.md#d1--what-moves-together) | Specify the smallest developer disk that the image builder, loader and file service can all read. Locate installation mode, boot record, manifest, system and state roots, block maps and checksum copies. Demonstrate one durable save and reclaim its old blocks only after all readers and recovery roots let go. |
 | Before a usable prompt | [04 A5–A6](specs/04-execution-abi.md#a5--program-launch), [10 E1–E4](specs/10-executive-and-dos.md#interface-definition-language) | Trace the startup dependencies of the essential modules. Encode one end-to-end command. Cover console input, path resolution, launch roles, effective rights, versioned operations, grant slots, result errors, waits, exit and cancellation. Trace a launch grant’s view through a raw call. Compare hidden and absent operations, then retry with a visible but denied one. Show how two independent implementations exchange the same bytes. |

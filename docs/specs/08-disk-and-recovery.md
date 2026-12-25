@@ -280,6 +280,8 @@ Try a distinct tag on the project’s directory entry with bounded, versioned da
 
 ## D10 · Object identity across names and histories
 
+Use [exact case](12-streams-and-pipes.md#names-and-redirection) for native directory entries and stream names. Two names differing only in case can select different objects. Resolve the binding before comparing object IDs.
+
 **The name belongs to the directory entry.** Within a chosen tree, look up a parent ID and a name to obtain the target object ID. A rename within the tree changes the entry and preserves the target ID. A hard link adds another entry for the same object. Neither its name nor the blocks that hold its bytes determine its identity. Resolving an ID always requires the appropriate grant.
 
 **Proposed local allocation.** Give every stored object a 64-bit unsigned ID from one counter per filesystem. Use this compact key in both indexes. System files, build products and scratch files need no UUID. A number alone means nothing on a different filesystem.

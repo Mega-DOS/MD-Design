@@ -10,7 +10,7 @@ The loader hands one physical image to the kernel. The assembler starts with a p
 
 ## A1 · Calls between C and assembly
 
-Keep little-endian LP64 as the proposed native model on x86-64. A byte is 8 bits. C `int` is 32 bits. `long`, pointers and `size_t` are 64 bits. Shared records use explicitly sized unsigned fields. Keep compiler-specific layouts, bit fields and native pointers out of serialized records.
+Keep little-endian LP64 as the proposed native model on x86-64. A byte is 8 bits. See [serialized bit order](12-streams-and-pipes.md#byte-operations) for the convention within a byte. C `int` is 32 bits. `long`, pointers and `size_t` are 64 bits. Shared records use explicitly sized unsigned fields. Keep compiler-specific layouts, bit fields and native pointers out of serialized records.
 
 | Boundary | Proposed rule |
 | --- | --- |
@@ -82,9 +82,9 @@ Finish policy selection and all boot storage operations before retiring platform
 
 ### Bootstrap handoff
 
-The [single linked Q35 image](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/boot/README.md) can use private `QMD0` v2 internally. End that exception when the first startup process is loaded **or** the first independently built kernel is tried, whichever comes first. A later `RUN` or a built-in driver probe alone does not start the service chain.
+The [single linked Q35 image](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/boot/README.md) can use private `QMD0` v2 internally. End that exception when the first startup process is loaded **or** the first independently built kernel is tried, whichever comes first. A later `run` or a built-in driver probe alone does not start the service chain.
 
-**One entry.** The disk loader and [monitor GO](07-microkernel-and-hal.md#placing-and-starting-a-replacement) use the same image checks, placement rules, fresh `MDBH` directory, A3 machine state and kernel entry. Identify every loaded module and its live extents. Use the same format even if one EFI file contains the whole set. A raw address experiment can ignore the directory.
+**One entry.** The disk loader and [monitor go](07-microkernel-and-hal.md#placing-and-starting-a-replacement) use the same image checks, placement rules, fresh `MDBH` directory, A3 machine state and kernel entry. Identify every loaded module and its live extents. Use the same format even if one EFI file contains the whole set. A raw address experiment can ignore the directory.
 
 On a warm transfer build the map from current ownership. Reserve the old execution path until the last instruction that needs it. Carry forward verified boot-source facts and still valid platform data, including the ACPI root and optional display description. Never pass an obsolete free list, a firmware handle or a live grant. Boot services have already ended. Reevaluate device state. Origin is diagnostic. A monitor transfer cannot select an installed pair, start or confirm a trial, or count as a disk boot.
 
@@ -152,11 +152,11 @@ Where Mega-DOS controls the active page tables, each downward-growing stack must
 2. Each argument follows as a `u32` byte length and that many UTF-8 bytes, without embedded NUL or a terminator. Pad each argument with zeros to a multiple of four bytes. Supply no implicit arguments or environment.
 3. A handle is a nonzero 32-bit identifier resolved against the recipient’s live grants. Never reuse a retired value in the same process. Exhaustion must fail cleanly. Bound storage by the number of live grants. Treat the delivered rights and view as a local description. Editing that copy cannot change the grant. Recheck the live grant, scope and lifetime on every operation.
 
-**Stage 0.** The [machine monitor’s `RUN` operation](07-microkernel-and-hal.md#running-tools-from-memory) uses this same `MDLP` record. A role can refer to a stream backed by a monitor buffer before any file service exists. The monitor resolves the name and installs a grant for that stream. The program receives a process-local handle.
+**Stage 0.** The [machine monitor’s `run` operation](07-microkernel-and-hal.md#running-tools-from-memory) uses this same `MDLP` record. A role can refer to a stream backed by a monitor buffer before any file service exists. The monitor resolves the name and installs a grant for that stream. The program receives a process-local handle.
 
 **Private object kinds.** Assign explicit numbers as the microkernel adds kinds. Zero is invalid and one identifies a monitor buffer internally. Keep these numbers out of launch records, persistent data and the Executive type registry. A kind confers no authority.
 
-**Open design question.** The launch roles above identify purposes. A handle names a grant. Decide separately how the C runtime exposes [file descriptors and standard streams](https://github.com/Mega-DOS/MD-Design/issues/32), including absent or shared streams. A role number does not assign a descriptor or a handle value. Specify [pipe behavior](https://github.com/Mega-DOS/MD-Design/issues/33) in the same design pass even if the first tools use bounded buffers or files.
+**Standard streams.** Accept each [standard role](12-streams-and-pipes.md#standard-roles) at most once. All three are optional. Use an opaque reference to the granted stream. The role selects its purpose independently of the local handle, any library descriptor and the IDL view. Apply [per-destination results](12-streams-and-pipes.md#independent-results) before handing a result to another tool. See [live pipes](12-streams-and-pipes.md#live-pipes) for concurrent producers and consumers.
 
 **Proposed flags layout.** Bit 0 permits delegation. Bits 1–7 must be zero. Bits 8–15 identify an agreed, versioned [IDL descriptor](10-executive-and-dos.md#local-interface-discovery) and bits 16–31 select optional interface versions in it. Reserve descriptor zero and an empty mask for grants without service interfaces. Reject unknown encodings and unrepresentable views. Never truncate a view or reinterpret it by changing the role.
 

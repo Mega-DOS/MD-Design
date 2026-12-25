@@ -10,7 +10,7 @@ Keep the system as small as the work allows. The [Stage 1 workstation](02-refere
 
 You save `COPY.C`, start a build and continue editing. The compiler stops responding. You switch to the prompt, inspect the build, cancel it and return to your unsaved edit. What has to keep running for that to work?
 
-**Must** identifies a requirement. **Proposed** identifies a design to test. The `INFO` command is required. Other command names and example output are illustrative.
+**Must** identifies a requirement. **Proposed** identifies a design to test. The `info` command is required. Other command names and example output are illustrative.
 
 ## E1 · Who runs the machine
 
@@ -65,6 +65,8 @@ All objects support [inspection](#inspection-and-info). The behaviors above are 
 
 **Use a stream for byte I/O.** A memory buffer, serial console, file, pipe or connected stream socket can supply the same sequential operations. A compiler can write assembly to a bounded memory stream today and to a file or pipe later. It needs no knowledge of the destination. Ask separately for seeking or replay when necessary. Preserve message boundaries on transports that carry discrete messages. Networking can wait until after Stage 1.
 
+**Command bindings.** Apply [exact case and left-to-right redirection](12-streams-and-pipes.md#names-and-redirection). Arrange only the requested [standard roles](12-streams-and-pipes.md#standard-roles). The library supplies switchable VNT presentation. The Executive supplies [live pipes](12-streams-and-pipes.md#live-pipes) and reports stage outcomes to the shell. Keep a file’s publication grant with its sole owner. [Launch staging and cancellation](https://github.com/Mega-DOS/MD-Design/issues/15) still need a trace across the launcher.
+
 **Cost and lifetime.** Give the service freedom to represent identity within its own scope. A stored file has an object ID scoped to its filesystem. The selected tree determines which state is visible. A ZIP member can use a pinned archive revision and member key. A live job needs an identity valid for that particular run. No universal UUID, disk record or permanently allocated entry in the object manager is required. If the service can no longer identify the original target, report the reference as stale. Never silently resolve its former name again.
 
 ### Opens and delegation
@@ -86,14 +88,14 @@ Serialize cursor changes on the open, including across processes. Advance by the
 
 For example, an editor shares a read handle with a helper and then exits. The helper can finish reading the published file at their shared position if its grant remains live. It cannot recover the editor’s unpublished changes. A pending create that never published leaves the helper with a stale handle.
 
-### Inspection and INFO
+### Inspection and info
 
 Every object the Executive exposes **must support read-only inspection**. This includes anonymous opens, transactions, enumerators, projected objects and live jobs. The responsible service answers for the object using the caller’s grant. Internal Objective-C instances and C records need no inspection method of their own.
 
-The DOS environment **must provide** `INFO` as an ordinary client of this interface. Resolve the supplied name in the caller’s namespace and inspect that target. A program holding a handle can inspect the same object without a name. The prompt may issue the call itself when its grant cannot be delegated. Give the command no special authority. An authorized user might see the following for the build in [E3](#e3--keeping-control-of-a-build).
+The DOS environment **must provide** `info` as an ordinary client of this interface. Resolve the supplied name in the caller’s namespace and inspect that target. A program holding a handle can inspect the same object without a name. The prompt may issue the call itself when its grant cannot be delegated. Give the command no special authority. An authorized user might see the following for the build in [E3](#e3--keeping-control-of-a-build).
 
 ```text
-> INFO BUILD:
+> info BUILD:
 Job 7     running
 Memory    4 MiB resident minimum   7 MiB committed maximum
 Usage     5 MiB resident           6 MiB allocated
@@ -111,7 +113,7 @@ Show authorized [job charges and limits](01-jobs-and-memory.md#j8--resource-acco
 
 - **Filter at the source.** Start with the kernel-supplied view and rights of the invoked grant. Report the kind or UTI, versioned interfaces, permitted operations and typed properties only to the extent authorized. The example permits discovery of cancellation support without granting cancellation. Another caller may be unable to discover that interface at all. Omit hidden facts, including their names and counts. Filter before paging so hidden entries cannot create extra pages. Refuse unauthorized inspection without returning object details.
 - **Keep inspection observational.** Return no usable handles, raw addresses or private contents. Never consume input, advance a shared cursor, publish a draft, change a lock or enumerate children as a side effect. A report grants no authority. Recheck every operation at use under [01 J2–J4](01-jobs-and-memory.md#j2--delegation).
-- **Keep the basic report available.** Use information the owning service already has. `INFO SRC:TOOLS.ZIP` can describe the stored file without starting a ZIP reader. Inspecting an already exposed archive view describes that view. The basic command works without the type registry, indexer or machine monitor. Render unfamiliar field identifiers generically and quote control characters in displayed text.
+- **Keep the basic report available.** Use information the owning service already has. `info SRC:TOOLS.ZIP` can describe the stored file without starting a ZIP reader. Inspecting an already exposed archive view describes that view. The basic command works without the type registry, indexer or machine monitor. Render unfamiliar field identifiers generically and quote control characters in displayed text.
 
 **Bind every page to the original grant.** Check the same live grant, endpoint instance, target, interface view and inspection authority on every fetch. A second grant cannot resume the report even if its rights and view match. Reject a mismatched continuation without returning fields or disturbing the original report. On revocation or replacement, stop and report the interruption. Revocation cannot retract fields already delivered. Never splice another object’s fields into a report or present a partial report as complete.
 
@@ -204,7 +206,7 @@ Check the mapping against the operation’s [safety and idempotency](https://www
 
 Choose the smallest contract that describes the operation. A copier needs `Readable` and `Writable` on its two ends. A directory tool needs `Enumerable`. A client that looks up one child needs `Lookup`. Neither lookup nor enumeration automatically implies the other. Keep independent behaviors composable, with shared semantics for cursor movement, ownership, errors and revocation.
 
-The base system must supply `INFO` without Swift. Keep the proposed [Swift clients and graphical inspector](../future-goals.md#swift-clients) for the fuller system.
+The base system must supply `info` without Swift. Keep the proposed [Swift clients and graphical inspector](../future-goals.md#swift-clients) for the fuller system.
 
 ### Collection indices
 
@@ -269,7 +271,7 @@ The health check must work without a user signing in or typing a command. Try a 
 
 ### Proposed resident services
 
-A working prompt can navigate directories, inspect, create, copy, rename and delete files, launch a fresh program, run `INFO` on a job and stop it even under memory pressure. Save a file and reopen it after reset. Exercise cursor movement, scrolling, search, insertion, deletion, load and save in the rebuilt full-screen editor. Keep the following functions available without starting another service from disk.
+A working prompt can navigate directories, inspect, create, copy, rename and delete files, launch a fresh program, run `info` on a job and stop it even under memory pressure. Save a file and reopen it after reset. Exercise cursor movement, scrolling, search, insertion, deletion, load and save in the rebuilt full-screen editor. Keep the following functions available without starting another service from disk.
 
 | Resident function | What must keep working |
 | --- | --- |
@@ -303,9 +305,9 @@ Protect the work required for the selected operation. Invoking a command gives n
 For the [09 build](09-native-tools.md#n1--a-build-on-the-workstation), put the build driver, compiler and assembler in one job. They share its approved maximum. An editor holding unsaved changes stays outside that job. To see the difference, assume the build requested a resident minimum of 4 MiB and preferred maximum of 10 MiB. It received a committed maximum of 7 MiB.
 
 ```text
-> JOBS
-  7  BUILD COPY.C   running   4 MiB resident minimum   7 MiB committed maximum
-> CANCEL 7
+> jobs
+  7  build COPY.C   running   4 MiB resident minimum   7 MiB committed maximum
+> cancel 7
   7  cancellation requested
 ```
 
@@ -422,7 +424,7 @@ The [full-screen and windowed application experiment](../future-goals.md#graphic
 | 10-O · E1, E4 | Use the same Enumerable interface to list a stored directory and a ZIP view. Replace the archive while a member is open. | Listing requires no extraction to disk. The original member still names the old contents or reports a stale view under 08 D5. |
 | 10-P · E1, E4 | Run the two-open example across processes. Race two 2-byte reads on a fresh A, then try a short read of 9 bytes. | Sequential results match the table. The racing calls obtain `AB` and `CD` in either order. The last call returns 6 bytes and the shared cursor reaches 10. B is unchanged by work on A. |
 | 10-Q · E1, E4 | Use the same C caller with C23 and Objective-C23 implementations of Readable. Discover the interface, attempt an unauthorized seek, revoke read access and try another read. | Both implementations return the same authorized bytes. Discovery and refused operations leave the cursor unchanged. No client needs the service’s runtime. |
-| 10-R · E1–E3 | Run `INFO BUILD:` with broad, narrow and denied inspection grants in a consumer release. Inspect a file with optional providers stopped and a job that no longer responds. | Job control can report without the job’s cooperation. Only authorized facts appear. No rights are transferred. The file report starts no optional provider. |
+| 10-R · E1–E3 | Run `info BUILD:` with broad, narrow and denied inspection grants in a consumer release. Inspect a file with optional providers stopped and a job that no longer responds. | Job control can report without the job’s cooperation. Only authorized facts appear. No rights are transferred. The file report starts no optional provider. |
 | 10-S · E1, E4 | Inspect an unnamed delegated open, a live enumerator, an atomic draft and a ZIP view by handle. Force several report pages. Revoke one grant and separately rebind a name to a new target between pages. | No cursor, draft or lock changes. Denied fields and their counts stay hidden. Revocation interrupts the report. Rebinding never changes the target of an existing handle. |
 | 10-T · E1, E5 | [Future Swift inspection and enumeration test](../future-goals.md#experiments-to-resume) | Keep DOS inspection available without Swift. |
 | 10-U · E1 | Traverse a dense byte buffer and a page of variable-length records. Advance one copy of a saved index, revisit the original through a slice and repeat the traversal. Try foreign, expired, interior and end positions through the checked record step. | Valid positions preserve traversal order without per-step object allocation. Invalid steps leave output unchanged. The end follows every valid element index. No operation moves a service cursor. |
@@ -439,7 +441,7 @@ The [full-screen and windowed application experiment](../future-goals.md#graphic
 | 10-AF · E1 | Deliver a handle advertising Readable v1 without seeking. Finish buffering, then deliver a second handle to the same stream advertising Readable v2 and Seekable v1. Inspect both, fail a seek and revoke the second grant independently. | The first handle keeps its original interfaces and versions throughout. The failed seek leaves the second advertisement intact. Revocation stops use of the second handle and leaves the first usable. |
 | 10-AG · E1, E4 | Open a file for atomic editing, share its read handle and release the owner’s wrapper without explicit close. Repeat with an explicit close and with the helper exiting first. | The file library uses two grants for the owner. Only explicit owner close can save in these runs. Owner cleanup preserves an authorized reader of published bytes. Helper cleanup leaves the draft and cursor intact. |
 | 10-AH · E1 | Bypass the proxy. Guess a hidden seek with and without the seek right, copy a broader mask, try a hidden version, an unknown number, a private method and an absent interface. Repeat with malformed operation arguments in valid envelopes. | Each gives the same unsupported result, no grants, no operation details and no cursor movement. Visible seeking without permission gives denied. Only a valid, visible and authorized seek moves the shared cursor. |
-| 10-AI · E1 | Start a paged `INFO` through A. Resume through B, then through a third grant identical in view and rights to A. Retry with A before and after revocation and after service restart. | Only the original live grant can resume. No hidden names, fields, counts or extra pages escape. Each independent live grant can still start its own report. |
+| 10-AI · E1 | Start a paged `info` through A. Resume through B, then through a third grant identical in view and rights to A. Retry with A before and after revocation and after service restart. | Only the original live grant can resume. No hidden names, fields, counts or extra pages escape. Each independent live grant can still start its own report. |
 | 10-AJ · E1, E4 | Remove optional seeking during delegation without reducing read rights. Launch the recipient, check both views locally and try to use the narrowed handle where `Readable & Seekable` is required. | Neither first query needs an exchange. The parent still sees seeking. The child cannot discover or invoke it and the required composition fails before use. |
 | 10-AK · E5 | Lose the reply to a save of edit A, continue typing B, restart the file service and replace the path. Query with fresh authority before and after receipt eviction in separate runs. | The editor can confirm A only with evidence for A. B stays unsaved in both runs. No claim that the draft survives, no automatic publication and no replacement of the new target. |
 | 10-AL · E3, E5 | Let an idle worker exit normally. In a second run fault one of two workers midway through cleanup while the other waits on the endpoint. Restart with the same local target ID. | Orderly exit keeps the service available. Unexpected loss stops both workers in the second run. The editor and unrelated services survive a contained failure. Old handles fail and no old notice reaches the replacement. |

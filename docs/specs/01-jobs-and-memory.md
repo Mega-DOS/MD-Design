@@ -54,7 +54,7 @@ Charge backing pages once to the allocating job. Include the actual cost of addi
 
 **The process is the unit of forced termination.** A thread may exit voluntarily or cooperate with a cancellation request. No caller, supervisor or kernel recovery path may forcibly terminate one thread and leave its process running. A job may still be cancelled as a unit. The scheduler may preempt or block individual threads.
 
-Cancelling a wait or an IPC request does not kill the thread handling it. An unexpected service worker failure ends its process under [07 K5](07-microkernel-and-hal.md#worker-loss-and-service-teardown). Other processes in the same job retain independent grants unless the job itself ends.
+A [cooperative signal](13-kernel-and-ports.md#notifications-and-signals) can request termination before a supervisor intervenes. Cancelling a wait or an IPC request does not kill the thread handling it. An unexpected service worker failure ends its process under [07 K5](07-microkernel-and-hal.md#worker-loss-and-service-teardown). Other processes in the same job retain independent grants unless the job itself ends.
 
 Completion and cancellation have the same effect on derived authority. Once either takes effect, no new operation may use an expired grant. Existing handles and mappings derived from it must lose access, even in surviving services. An operation racing cancellation must have a defined outcome. Already delivered data cannot be recalled.
 

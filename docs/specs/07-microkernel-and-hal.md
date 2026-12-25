@@ -12,6 +12,8 @@ An editor asks to save a document. The storage driver stops responding before th
 
 ## K1 · What stays in the kernel
 
+Use the [ownership table](13-kernel-and-ports.md#where-behavior-belongs) to place new behavior and the [port boundary](13-kernel-and-ports.md#what-a-port-owns) to separate CPU, board and firmware details.
+
 The bootstrap core remains resident for the life of the system. Keep a mechanism here when the machine needs it to establish isolation, enforce authority or make progress independently of any user process.
 
 | Component | Responsibility |
@@ -30,9 +32,9 @@ Apply [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) to all pri
 
 The Stage 0 monitor is the microkernel’s own interactive developer interface. It runs in ring 0 on the reference machine. Establish protected mappings, exception handling and [device containment](02-reference-machine.md#m4--from-disk-loader-to-independent-operation) before offering the first prompt. Exercise the machine before scheduling, IPC, the first user process or storage services are available. Apply the privileged language rules and stack proof in [06 C1](06-base-languages.md#c1--what-the-bootstrap-must-build) to the monitor itself.
 
-**Startup.** Always arm the monitor on the temporary Stage 0 image. For an installed developer build, require explicit selection at boot. The choice holds for that boot. After successful native initialization, announce the monitor, version, architecture, memory available to the operator, console and BREAK status. Use `*` as the prompt. `HELP` lists the commands available at the current stage of initialization. For a recoverable test, report a missing prerequisite at the prompt. `GO` gives up that guarantee.
+**Startup.** Always arm the monitor on the temporary Stage 0 image. For an installed developer build, require explicit selection at boot. The choice holds for that boot. After successful native initialization, announce the monitor, version, architecture, memory available to the operator, console and BREAK status. Use `*` as the prompt. `help` lists the commands available at the current stage of initialization. For a recoverable test, report a missing prerequisite at the prompt. `go` gives up that guarantee.
 
-**Streams.** The command processor is the first client of a freestanding restricted-C stream library. Start with the HAL’s [polled serial path](../adr/0007-hardware-enforced-grants.md#how-do-we-test-the-first-process) and bounded memory streams. Neither requires dynamic allocation or an Executive object. A routine that displays memory can send its result to either destination. Later, expose the same byte operations through Executive grants.
+**Streams.** Keep the [raw operations and VNT library](12-streams-and-pipes.md#presentation) distinct. The command processor is the first client of a freestanding restricted-C stream library. Start with the HAL’s [polled serial path](../adr/0007-hardware-enforced-grants.md#how-do-we-test-the-first-process) and bounded memory streams. Neither requires dynamic allocation or an Executive object. A routine that displays memory can send its result to either destination. Later, expose the same byte operations through Executive grants.
 
 **Local text.** After serial bring-up, send human-readable monitor output to both the serial stream and a [framebuffer console](02-reference-machine.md#first-local-display) when available. Keep framed transfers on their designated stream alone. A missing display must leave serial usable. The HAL supplies a validated mapping. Share one freestanding text renderer between the monitor and the eventual console service. Each caller supplies its own surface, font and rendering state. Hardware discovery, mappings and grants stay outside the renderer.
 
@@ -46,17 +48,17 @@ At the prompt, BREAK cancels both drafts and returns one fresh prompt on both ou
 
 **Memory.** Show the selected address space. The operator can inspect processor state, examine and change physical RAM, and select a virtual address space, including a process’s mappings once processes exist. Report an unmapped address at the prompt. Require an explicit device operation for registers with possible side effects. An ordinary memory display must never read them incidentally.
 
-**Interruption.** On an enabled developer console, serial BREAK requests entry even while an ordinary program spins. Preserve the interrupted context before accepting commands. A literal NUL or any other stream byte has no such power. On [Q35](../../research/serial-break.md#what-interrupted-the-guest), check for a pending UART cause and save the first line status sample before consuming data or polling the transmitter. A BREAK interrupt is maskable. A program running under `GO` can disable it.
+**Interruption.** On an enabled developer console, serial BREAK requests entry even while an ordinary program spins. Preserve the interrupted context before accepting commands. A literal NUL or any other stream byte has no such power. On [Q35](../../research/serial-break.md#what-interrupted-the-guest), check for a pending UART cause and save the first line status sample before consuming data or polling the transmitter. A BREAK interrupt is maskable. A program running under `go` can disable it.
 
 | Operation | Who controls execution | What the operator can expect |
 | --- | --- | --- |
-| `RUN` | The microkernel launches a program from memory in an isolated ring 3 process once protection and preemption work. | No filesystem or DOS launcher is required. A contained fault or interruption of a runaway process returns control to the monitor. |
-| `CONT` | The microkernel restores the saved execution context and resumes the interrupted work. | Refuse if the context is absent or safe resumption cannot be established. Never substitute a jump to an address. |
-| `ABORT` | The microkernel terminates the suspended test started by `RUN`. | Revoke its grants and reclaim its resources once safe. Preserve the monitor’s buffers. Refuse when there is no suspended test. |
-| `PLACE` | Lay out an image for inspection at an automatic or specified address. | The prompt remains active. A deliberate overwrite can destroy other work. |
-| `GO` | [Hand over the machine](#placing-and-starting-a-replacement) to an image or address. | Every recovery promise ends at Enter. The [privileged stack proof](06-base-languages.md#c6--recursion-and-assembly) covers the monitor through transfer. |
+| `run` | The microkernel launches a program from memory in an isolated ring 3 process once protection and preemption work. | No filesystem or DOS launcher is required. A contained fault or interruption of a runaway process returns control to the monitor. |
+| `cont` | The microkernel restores the saved execution context and resumes the interrupted work. | Refuse if the context is absent or safe resumption cannot be established. Never substitute a jump to an address. |
+| `abort` | The microkernel terminates the suspended test started by `run`. | Revoke its grants and reclaim its resources once safe. Preserve the monitor’s buffers. Refuse when there is no suspended test. |
+| `place` | Lay out an image for inspection at an automatic or specified address. | The prompt remains active. A deliberate overwrite can destroy other work. |
+| `go` | [Hand over the machine](#placing-and-starting-a-replacement) to an image or address. | Every recovery promise ends at Enter. The [privileged stack proof](06-base-languages.md#c6--recursion-and-assembly) covers the monitor through transfer. |
 
-BREAK during `RUN` suspends the test with its grants and partial output intact. Keep its buffers in use through the stop. The operator can inspect the test before choosing `CONT` or `ABORT`. BREAK during a serial transfer follows the [transfer abort rules](#commands-and-serial-transfer) instead.
+BREAK during `run` suspends the test with its grants and partial output intact. Keep its buffers in use through the stop. The operator can inspect the test before choosing `cont` or `abort`. BREAK during a serial transfer follows the [transfer abort rules](#commands-and-serial-transfer) instead.
 
 **Entry from DOS.** Require a live, specific monitor-entry grant and an armed developer boot. Check both in the microkernel before suspending anything. A successful request transfers interaction to the developer console. It gives the requester no way to feed commands to the prompt. Physical BREAK works independently. An ordinary diagnostic command receives only its own grants.
 
@@ -64,52 +66,52 @@ Retain the monitor for developer builds after Stage 0. Consumer builds must omit
 
 #### Running tools from memory
 
-The monitor owns a flat set of named memory buffers. Names are case-insensitive ASCII with no paths or directories. Keep buffers until explicit removal, destructive replacement or reset, independently of the programs that use them. Resolve names at launch and pass the selected streams through the ordinary [A5 launch record](04-execution-abi.md#launch-record). A program receives only its granted operations. It gains no authority to look up another buffer by name.
+The monitor owns a flat set of named memory buffers. Names are case-sensitive ASCII with no paths or directories. Preserve the spelling on both consoles. Keep buffers until explicit removal, destructive replacement or reset, independently of the programs that use them. Resolve names at launch and pass the selected streams through the ordinary [A5 launch record](04-execution-abi.md#launch-record). A program receives only its granted operations. It gains no authority to look up another buffer by name.
 
 For a compiler test, give the process read access to the source stream, write access to a bounded output stream and a distinct diagnostic stream. The monitor retains the backing storage. Release the test’s references only after its access has ended. Abort of an export releases the transfer’s use of the buffer and leaves the source intact.
 
 | Command | Effect |
 | --- | --- |
-| `CREATE SOURCE 64K` | Reserve the full capacity in RAM and charge it under [02 M3](02-reference-machine.md#m3--physical-accounting). Reject an existing name, overflow or insufficient memory. Never grow automatically. |
-| `BUFFERS` | List name, actual length in bytes, capacity and state. Distinguish empty, in use, complete and incomplete. A successful zero-byte artifact is complete. |
-| `DROP SOURCE` | Refuse while a user still holds the buffer, including a suspended test. Otherwise release the name and backing memory. |
+| `create source 64K` | Reserve the full capacity in RAM and charge it under [02 M3](02-reference-machine.md#m3--physical-accounting). Reject an existing name, overflow or insufficient memory. Never grow automatically. |
+| `buffers` | List name, actual length in bytes, capacity and state. Distinguish empty, in use, complete and incomplete. A successful zero-byte artifact is complete. |
+| `drop source` | Refuse while a user still holds the buffer, including a suspended test. Otherwise release the name and backing memory. |
 
 Read capacities in decimal bytes. In commands, `K` multiplies by 1,024 and `M` by 1,048,576. Check the multiplication before reserving memory. Thus `64K` and `65536` request the same capacity. The wire size field accepts decimal digits only.
 
 For example, the following session reserves 192 KiB for two empty buffers and releases the second. The prompt belongs to the monitor.
 
 ```text
-* CREATE SOURCE 64K
-* CREATE ASSEMBLY 128K
-* BUFFERS
+* create source 64K
+* create assembly 128K
+* buffers
 NAME          LENGTH   CAPACITY   STATE
-SOURCE             0      65536   EMPTY
-ASSEMBLY           0     131072   EMPTY
-* DROP ASSEMBLY
+source             0      65536   EMPTY
+assembly           0     131072   EMPTY
+* drop assembly
 *
 ```
 
 **Preserve existing work.** Start a new output in an empty buffer. To replace a result, choose another name or explicitly drop and recreate the original. Neither a new upload nor a tool launch can silently overwrite an existing result.
 
-**Completion.** For example, run a compiler with `SOURCE` as input, `ASSEMBLY` as output and a separate diagnostic stream. Once the compiler succeeds and all output is complete, the operator can export the assembly or pass the same buffer to the assembler. Export only the produced bytes. Keep unused capacity and diagnostics out of the artifact.
+**Completion.** For example, run a compiler with `source` as input, `assembly` as output and a separate diagnostic stream. Once the compiler succeeds and all output is complete, the operator can export the assembly or pass the same buffer to the assembler. Export only the produced bytes. Keep unused capacity and diagnostics out of the artifact.
 
-**Failure.** Preserve partial output for inspection or explicit diagnostic extraction. A failed or truncated write makes the result incomplete even if the producer later reports success. A fault, failed exit or `ABORT` also leaves unfinished output incomplete. Require complete results for `SAVE`, program launch and subsequent tool input. Only explicit `DUMP` exports an incomplete result for diagnosis. Preserve its incomplete status on both sides, even after successful delivery.
+**Failure.** Apply the [independent completion rules](12-streams-and-pipes.md#independent-results). A lost log must be visible even when the object is complete. A nonzero exit can leave a complete log. A fault or `abort` leaves both destinations incomplete. Keep partial bytes for `exam` and explicit diagnostic extraction with `dump`. Preserve incomplete status on both sides after delivery. Require complete results for `save`, launch and subsequent tool input.
 
 These buffers suffice for the [first tool tests](09-native-tools.md#stage-0--replacing-the-tools). Stage 0 exit still requires reopening saved work after a reset.
 
 #### Placing and starting a replacement
 
-**Enter commits the operator.** Once the monitor recognizes a submitted `GO`, it owes no confirmation, preflight, preserved buffer, BREAK, rollback or return to the prompt. Even a load failure can require reset. The code can overwrite the old system as it goes. There is no requirement to erase every trace of it or make a second replacement possible.
+**Enter commits the operator.** Once the monitor recognizes a submitted `go`, it owes no confirmation, preflight, preserved buffer, BREAK, rollback or return to the prompt. Even a load failure can require reset. The code can overwrite the old system as it goes. There is no requirement to erase every trace of it or make a second replacement possible.
 
-- **By hand.** Accept `PUT TEST 48 31 C0` and the compact `PUT TEST 4831C0` for an empty buffer. Validate the entire line, including complete hex pairs and available space, before changing any byte. `PLACE` can copy the bytes contiguously at a suitable address or one chosen by the operator. Report the range for inspection. For raw code the operator supplies the correct origin and entry. A direct `GO` to the address transfers privileged control in the current architecture. This is no promise of an x86 real-mode restart or a fixed load address.
-- **By image.** Normally bring the whole replacement. `GO` can perform placement itself. Use the [disk loader’s kernel handoff](04-execution-abi.md#bootstrap-handoff). To test one changed component, obtain matching clean companion images from complete buffers, the boot package or storage and check the selected identities. Do not depend on keeping a second system resident. Do not inherit live driver state or the old kernel’s grants.
-- **Make room.** Early in startup, put the resident microkernel, HAL and monitor clear of the next image’s load area. Relocate as needed. Keep the active copy and jump code, stack, sources still needed, mappings and handoff safe until their last use. Avoid writable executable aliases. `PLACE` must also keep the prompt usable. For `GO`, finish the required device teardown under K6 and transfer directly. If containment fails, K7 still applies.
+- **By hand.** Accept `put test 48 31 C0` and the compact `put test 4831C0` for an empty buffer. Validate the entire line, including complete hex pairs and available space, before changing any byte. `place` can copy the bytes contiguously at a suitable address or one chosen by the operator. Report the range for inspection. For raw code the operator supplies the correct origin and entry. A direct `go` to the address transfers privileged control in the current architecture. This is no promise of an x86 real-mode restart or a fixed load address.
+- **By image.** Normally bring the whole replacement. `go` can perform placement itself. Use the [disk loader’s kernel handoff](04-execution-abi.md#bootstrap-handoff). To test one changed component, obtain matching clean companion images from complete buffers, the boot package or storage and check the selected identities. Do not depend on keeping a second system resident. Do not inherit live driver state or the old kernel’s grants.
+- **Make room.** Early in startup, put the resident microkernel, HAL and monitor clear of the next image’s load area. Relocate as needed. Keep the active copy and jump code, stack, sources still needed, mappings and handoff safe until their last use. Avoid writable executable aliases. `place` must also keep the prompt usable. For `go`, finish the required device teardown under K6 and transfer directly. If containment fails, K7 still applies.
 
 Use a tiny hand-entered program with a visible effect to test address entry. Then exercise a replacement microkernel through the image path. The incoming kernel can reclaim the old image once unreachable. Nothing in this test requires a return path.
 
 #### Commands and serial transfer
 
-Accept case-insensitive ASCII command names. ASCII is a subset of [UTF-8](https://www.rfc-editor.org/rfc/rfc3629.html#section-3), the native text encoding. Read addresses and memory values as hexadecimal by default. Read a transfer size as a decimal byte count.
+Match ASCII commands exactly. Use lowercase verbs and retain the spelling of arguments. Check [the case rules](12-streams-and-pipes.md#names-and-redirection) separately from hex digits, capacity suffixes and fixed framing tokens. ASCII is a subset of [UTF-8](https://www.rfc-editor.org/rfc/rfc3629.html#section-3), the native text encoding. Read addresses and memory values as hexadecimal by default. Read a transfer size as a decimal byte count.
 
 Use the [MD-Core serial protocol](https://github.com/Mega-DOS/MD-Core/blob/main/monitor/serial-protocol.md) for the exact frame, CRC coverage, reply bytes and worked examples. A transfer owns the serial stream until completion or recovery. Count payload bytes, allow every byte value and never feed payload or delayed input to the command interpreter.
 
@@ -202,7 +204,7 @@ A worker handles one [delivery](#worker-loss-and-service-teardown) at a time. As
 
 ### Waits and faults
 
-Register a wait and check for an already pending event under the same synchronization. A completion, cancellation or fault can end that wait exactly once. Allow orderly thread exit under [01 J4](01-jobs-and-memory.md#j4--completion-and-cancellation). Forced termination stops the entire process. Never reclaim a stack before its thread stops. If a service endpoint closes, resolve all its queued and delivered calls under K5. A supervisor must be able to cancel a blocked job without assistance from the service it is waiting for.
+Follow the [notification and deadline rules](13-kernel-and-ports.md#waiting-and-time). Register a wait and check for an already pending event under the same synchronization. A completion, cancellation or fault can end that wait exactly once. Allow orderly thread exit under [01 J4](01-jobs-and-memory.md#j4--completion-and-cancellation). Forced termination stops the entire process. Never reclaim a stack before its thread stops. If a service endpoint closes, resolve all its queued and delivered calls under K5. A supervisor must be able to cancel a blocked job without assistance from the service it is waiting for.
 
 A user protection fault stops the offending execution before the forbidden access completes. Report it to an authorized supervisor. The proposed default ends the faulting process and resolves its pending calls under K5. An unexpected worker death always ends its service process. A bad user buffer in a system call returns a bounded error under A6. If the kernel cannot trust its own protection or ownership records, take the emergency path in K7. The pager may resolve a missing page only for an existing authorized mapping. Guard pages and forbidden accesses remain faults.
 
