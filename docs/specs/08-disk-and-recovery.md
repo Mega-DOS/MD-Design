@@ -10,17 +10,19 @@ A developer saves a source file after preparing an OS update. The new system fai
 
 **Stage boundary.** D1 and D2 describe a native installation. The [Stage 0 writable workspace](https://github.com/Mega-DOS/MD-Design/issues/34) may use an early filesystem driver. Compare a small native subset and alternatives such as exFAT before choosing. Keep the workspace distinct from the EFI System Partition. Define what a completed write, interrupted replacement and reopen mean on that format. Never infer native transaction or snapshot guarantees from the ability to read and write a file.
 
+**Backing stores.** [11 Datasets and RAM volumes](11-datasets.md) shares the native object and transaction model with volatile storage. Disk checkpoints, media protection, durable receipts and recovery across reset apply to persistent media. The first RAM workspace needs only the operations its tools exercise.
+
 ## D1 · What moves together
 
-Give system software, machine-wide state and user data separate partitions. Checkpoint each partition independently. [Snapshots](#snapshot-boundary) capture individual subvolumes. The boot record selects the system snapshot and compatible state checkpoint together under [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial).
+Give system software, machine-wide state and user data separate partitions. Checkpoint each partition independently. [Snapshots](#snapshot-boundary) capture individual datasets. The boot record selects the system snapshot and compatible state checkpoint together under [05 B2](05-boot-policy.md#b2--stage-and-arm-one-trial).
 
-When swap is enabled, use a [dedicated VM subvolume](#vm-subvolume) within an existing native partition. The installation needs no additional partition. The choice of host partition remains open.
+When swap is enabled, use a [dedicated VM dataset](#vm-dataset) within an existing native partition. The installation needs no additional partition. The choice of host partition remains open.
 
 | Storage area | Contents | What happens during an OS update |
 | --- | --- | --- |
 | EFI System Partition on UEFI machines | Named loader, platform configuration and [dedicated disk fallback](05-boot-policy.md#b1--trusted-inputs-at-loader-entry) where applicable | An ordinary update leaves these in place. |
 | Dedicated GPT partition on simpler platforms | The same loader behind a platform-specific first stage. Try a 16 MiB raw image. | Preserve the same loader boundary across updates. |
-| `SYSTEM:` | Immutable system snapshots and a separate protected subvolume for installation records | Stage the candidate alongside the accepted pair's system snapshot. Preserve installation records across rollback. |
+| `SYSTEM:` | Immutable system snapshots and a separate protected dataset for installation records | Stage the candidate alongside the accepted pair's system snapshot. Preserve installation records across rollback. |
 | `CONFIG:` | Machine-wide state, its checkpoints and the stable boot record | Migrate state separately. Keep the boot record outside the checkpoints it selects. |
 | `USER:` | Personal files, projects and preferences | Keep the latest durable data through trial, rollback and repair. |
 | Two local recovery partitions | One independently verifiable, immutable and stateless recovery image per partition | Replace and verify the whole inactive copy before switching preference. Keep the other usable. |
@@ -59,11 +61,13 @@ Make the plain file cheap. A source file needs only its text. The filesystem can
 
 The richer filesystem can represent a program unit as a manifest and typed streams. [ADR 0001](../adr/0001-program-units-and-applications.md) defines the interchange boundary. PE32+ carries one program unit. ZIP carries an application that can contain several units and shared resources. A PE32+ stream can stay intact when the system inspects it through D4. The loader still validates the image directly under 04 and 05.
 
-### VM subvolume
+<a name="vm-subvolume"></a>
 
-Store the reservation as a file with exclusive extents in the VM subvolume. The filesystem protects and accounts for its allocated blocks as it would for any other reserved file. Make all required copies of the checkpoint publishing the reservation durable **before granting the pager access**. Limit the grant to those extents and keep the mapping stable while it is active. Count [reserved swap](01-jobs-and-memory.md#enabling-reserved-swap) as backing only after the resident paging path is ready.
+### VM dataset
 
-Exclude the VM subvolume from ordinary file access, snapshots, cloning and rollback. Other subvolumes on the same partition can still take and restore snapshots. Keep the reservation in the partition’s protected allocation metadata under D8 and D14. Restoring a sibling tree cannot release or reassign live paging blocks.
+Store the reservation as a file with exclusive extents in the VM dataset. The filesystem protects and accounts for its allocated blocks as it would for any other reserved file. Make all required copies of the checkpoint publishing the reservation durable **before granting the pager access**. Limit the grant to those extents and keep the mapping stable while it is active. Count [reserved swap](01-jobs-and-memory.md#enabling-reserved-swap) as backing only after the resident paging path is ready.
+
+Exclude the VM dataset from ordinary file access, snapshots, cloning and rollback. Other datasets on the same partition can still take and restore snapshots. Keep the reservation in the partition’s protected allocation metadata under D8 and D14. Restoring a sibling tree cannot release or reassign live paging blocks.
 
 The reservation survives reboot until explicitly released. Verify the extents and issue a fresh grant before paging resumes. The [pager](07-microkernel-and-hal.md#k3--memory-and-authority) owns page validity and slot contents. It can invalidate a slot without releasing, erasing or discarding a filesystem block. To shrink or disable swap, cover outstanding commitments, retire the affected grant and finish or stop all outstanding I/O. Publish the explicit release through the partition allocator and apply the D8 reuse test.
 
@@ -79,7 +83,7 @@ The physical design still needs to specify storage ordering and flush requiremen
 
 **Scope.** D4–D5 describe optional access methods for [richer applications](../future-goals.md#from-the-text-workstation-to-the-desktop). Read, write and copy plain files during the bootstrap and on Stage 1 with those methods absent. If a method is present, the same grants, locks and publication rules apply.
 
-The [Executive object model](10-executive-and-dos.md#what-is-an-object) applies to stored and live objects alike. The filesystem adds persistence. It records the directory entries, properties, streams and identities that survive a restart. A projected ZIP member can be an object in its own right without a separate record on disk. The layout in D7 and the revision rules in D10 apply to stored objects.
+The [Executive object model](10-executive-and-dos.md#what-is-an-object) applies to stored and live objects alike. The disk store adds persistence. It records the directory entries, properties, streams and identities that survive a restart. A projected ZIP member can be an object in its own right without a separate record on disk. The layout in D7 and the revision rules in D10 apply to stored objects.
 
 Store a photograph as one plain file. Its main stream contains the original JPEG bytes and carries the UTI `public.jpeg`. A byte reader gets exactly what the camera wrote. An application inspecting the same object can ask for the image dimensions. A search for images at least 3,000 pixels wide can find both JPEG and TIFF photographs without knowing either format.
 
@@ -139,7 +143,7 @@ For the example in D5, give the PE reader read access to the selected member and
 
 Start with a plain file and one contiguous run of blocks. A lookup by parent and name returns an object ID. The object record holds the length, type, protection reference and first run of the main stream. Reading it requires no further lookup for a stream descriptor, attributes or format handler. An empty file allocates no data blocks. A short file can store its bytes beside the record.
 
-Try two copy-on-write B+ trees per subvolume, one for names and one for objects. Pack variable-length records into 4 KiB tree leaves. The [64-byte object prefix](../../research/plain-file-costs.md#one-ordinary-file) starts with an unsigned 64-bit local ID and an unsigned 64-bit object revision. Its leaf slot takes another 4 bytes. The name entry for `HELLO.C` takes 32 bytes including its slot. A directory with no main stream and a file whose main stream is empty remain distinct.
+Try two copy-on-write B+ trees per dataset, one for names and one for objects. Pack variable-length records into 4 KiB tree leaves. The [64-byte object prefix](../../research/plain-file-costs.md#one-ordinary-file) starts with an unsigned 64-bit local ID and an unsigned 64-bit object revision. Its leaf slot takes another 4 bytes. The name entry for `HELLO.C` takes 32 bytes including its slot. A directory with no main stream and a file whose main stream is empty remain distinct.
 
 This split keeps the name index compact and lets a rename preserve object identity. A DOS directory listing that shows sizes and times also has to fetch object records. Measure that cost on a cold cache before duplicating fields in both trees.
 
@@ -155,23 +159,23 @@ Keep ordinary file operations independent of the optional records. Measure the c
 
 ## D8 · Proposed copy-on-write layout
 
-Each native partition manages its own blocks. Each subvolume has its own root. Ordinary subvolumes can retain independent histories. Start with one ordinary writable work area per writable partition and a separate VM subvolume where paging is configured. An updater can build a candidate privately and publish a read-only `SYSTEM:` snapshot. Keep the mounted release immutable.
+Each native partition manages its own blocks. Each dataset has its own root. Its [administrative parent and mountpoint](11-datasets.md#three-relationships) need not match its history. Ordinary datasets can retain independent histories. Start with one ordinary writable work area per writable partition and a separate VM dataset where paging is configured. An updater can build a candidate privately and publish a read-only `SYSTEM:` snapshot. Keep the mounted release immutable.
 
 ### Snapshot boundary
 
-**A filesystem snapshot must capture exactly one eligible subvolume.** Retain its root and all published objects reachable within that tree at the instant of capture. No object, stream or directory can opt in or out separately. An ordinary directory participates even if it is named `Build`. A single-file clone under D10 remains available independently.
+**A filesystem snapshot must capture exactly one eligible dataset.** Retain its root and all published objects reachable within that tree at the instant of capture. No object, stream or directory can opt in or out separately. An ordinary directory participates even if it is named `Build`. A single-file clone under D10 remains available independently.
 
-Stop at a subvolume boundary, including one presented inside a directory by the Executive. Preserve any entry the parent tree owns. Never follow a binding into another tree to capture its contents. Restoring the parent alone must leave the other tree untouched. Restoring a name grants no access to its target. A partition checkpoint records multiple roots for recovery. Restoring one snapshot must preserve the other live roots and their allocation claims.
+Stop at a dataset boundary, including one presented inside a directory by the Executive. Preserve any entry the parent tree owns. Never follow a binding into another tree to capture its contents. Restoring the parent alone must leave the other tree untouched. Restoring a name grants no access to its target. A partition checkpoint records multiple roots for recovery. Restoring one snapshot must preserve the other live roots and their allocation claims.
 
-**Recovery.** With the appropriate grants, browse a snapshot read-only, clone it to a separate writable tree or restore its subvolume. To restore, validate the saved root and current authority, then publish a [fresh history](#d10--object-identity-across-names-and-histories) for that subvolume in one new checkpoint. Preserve the snapshot and current ID allocation bounds. Existing opens and captured bindings retain their original targets subject to revocation.
+**Recovery.** With the appropriate grants, browse a snapshot read-only, clone it to a separate writable tree or restore its dataset. To restore, validate the saved root and current authority, then publish a [fresh history](#d10--object-identity-across-names-and-histories) for that dataset in one new checkpoint. Preserve the snapshot and current ID allocation bounds. Existing opens and captured bindings retain their original targets subject to revocation.
 
 **Applications coordinate their own snapshots.** An application that needs several snapshots must decide which versions belong together and handle interruption between operations. Each capture and restore stands on its own, even when the same partition checkpoint records both roots. For example, restoring `Projects` leaves `Dependencies` at its current version. The build tool decides whether those dependencies are usable.
 
 ### Restoring a project with disposable output
 
-Suppose the project owns an empty `Build` directory. The [Executive namespace](10-executive-and-dos.md#job-namespaces) presents a directory from a separate output subvolume there. Browsing the project snapshot alone must show the empty directory without opening or creating any output.
+Suppose the project owns an empty `Build` directory. The [Executive namespace](10-executive-and-dos.md#job-namespaces) presents a directory from a separate output dataset there. Browsing the project snapshot alone must show the empty directory without opening or creating any output.
 
-When the project designates that output as disposable through [Create fresh](#restoring-namespace-bindings), the restored project must start with **fresh, empty output**. With current permission, allocate a directory in the existing output subvolume for this binding and the restored project’s [new tree identity](#d10--object-identity-across-names-and-histories). Reopening that same restored project must reuse its directory. Restoring the same snapshot again creates a distinct tree and gets independent output. If the binding cannot be established, report output unavailable. Never write into the project directory as a fallback.
+When the project designates that output as disposable through [Create fresh](#restoring-namespace-bindings), the restored project must start with **fresh, empty output**. With current permission, allocate a directory in the existing output dataset for this binding and the restored project’s [new tree identity](#d10--object-identity-across-names-and-histories). Reopening that same restored project must reuse its directory. Restoring the same snapshot again creates a distinct tree and gets independent output. If the binding cannot be established, report output unavailable. Never write into the project directory as a fallback.
 
 Give each build a captured output binding under [10 E4](10-executive-and-dos.md#job-namespaces). Subject to revocation, an earlier build keeps its original directory and open handles. Its late writes cannot populate the restored project’s output. Restoration never empties or deletes an existing target. Reclaim obsolete output separately.
 
@@ -179,7 +183,7 @@ Give each build a captured output binding under [10 E4](10-executive-and-dos.md#
 
 **One save.** A snapshot still names yesterday’s version of `HELLO.C`. Write changed data to free blocks and copy only the affected metadata paths. An inline edit can fit entirely in a replacement leaf and its ancestors. Keep the previous root reachable. A snapshot retains its root and shares unchanged blocks. A writable branch for configuration migration begins at a retained root.
 
-**Publish one partition.** Retain two checkpoint generations, each with the copy count recorded by the D14 layout. Each checkpoint identifies the subvolume roots, allocation state and retained [save receipts](#save-receipts). Make new data, corresponding checksums and required metadata copies durable before publishing the replacement checkpoint. Make every required copy of that checkpoint durable before acknowledging a durable save. After interruption, select a complete consistent generation or report uncertainty. Never reuse a block while a selectable checkpoint, snapshot or open version still references it. Reserve space for publication and reclamation before beginning a change.
+**Publish one partition.** Retain two checkpoint generations, each with the copy count recorded by the D14 layout. Each checkpoint identifies the dataset roots, allocation state and retained [save receipts](#save-receipts). Make new data, corresponding checksums and required metadata copies durable before publishing the replacement checkpoint. Make every required copy of that checkpoint durable before acknowledging a durable save. After interruption, select a complete consistent generation or report uncertainty. Never reuse a block while a selectable checkpoint, snapshot or open version still references it. Reserve space for publication and reclamation before beginning a change.
 
 **Keep RAM bounded.** Locate the roots without loading a volume-wide allocation map. Walk trees one path at a time and reclaim unreachable blocks in restartable batches. Test the oldest loader against fragmented and nearly full volumes. The encoding of shared-block counts, checksum placement and the guarantees required of each device remain open.
 
@@ -189,7 +193,7 @@ Give each build a captured output binding under [10 E4](10-executive-and-dos.md#
 
 ### Reclaiming shared blocks
 
-The partition owns physical allocation across every subvolume. Count direct references to shared tree nodes and extents persistently. A snapshot adds a root reference. Copying a parent adds references to its children. All physical copies of one logical metadata node carry one set of outgoing references. Verify ownership independently by walking the roots with bounded RAM and reserved scratch space. If no copy establishes ownership, suspend affected allocations and permit only independently verified reads until safe reconstruction.
+The partition owns physical allocation across every dataset. Count direct references to shared tree nodes and extents persistently. A snapshot adds a root reference. Copying a parent adds references to its children. All physical copies of one logical metadata node carry one set of outgoing references. Verify ownership independently by walking the roots with bounded RAM and reserved scratch space. If no copy establishes ownership, suspend affected allocations and permit only independently verified reads until safe reconstruction.
 
 **Reference count limits.** Choose a generous representable range for the format. A volume keeps the same range when moved between machines. Check the combined increments for each target before publishing new references, including those introduced by copied parents. Refuse an unrepresentable change atomically. Keep existing owners and allow drops. Never wrap, silently saturate or rely on an overflow table. Size in-memory bookkeeping independently under [01 J8](01-jobs-and-memory.md#j8--resource-accounting-and-safe-failure).
 
@@ -260,7 +264,7 @@ Before supporting tiering, establish how a snapshot retains the exact referenced
 
 ### Restoring namespace bindings
 
-Each namespace binding persisted in a directory entry must specify one restore policy. Store its description in the parent tree so the snapshot retains the choice. A purely job-local binding needs no disk record. The target subvolume still enforces its own storage and retention policies.
+Each namespace binding persisted in a directory entry must specify one restore policy. Store its description in the parent tree so the snapshot retains the choice. A purely job-local binding needs no disk record. The target dataset still enforces its own storage and retention policies.
 
 | Policy | Effect when restoring the parent | Example |
 | --- | --- | --- |
@@ -280,7 +284,7 @@ Try a distinct tag on the project’s directory entry with bounded, versioned da
 
 **Proposed local allocation.** Give every stored object a 64-bit unsigned ID from one counter per filesystem. Use this compact key in both indexes. System files, build products and scratch files need no UUID. A number alone means nothing on a different filesystem.
 
-Keep the allocation counter outside the subvolume histories it serves. A writable branch shares existing IDs with its source and draws fresh numbers from the same allocator. For bulk creation, reserve a range by durably advancing the upper bound before issuing IDs from it. After interruption skip unused numbers. Deletion and rollback never rewind that bound. If the latest reservation is uncertain, stop issuing IDs until the bound is established or the filesystem is given a fresh identity. Never wrap the counter.
+Keep the allocation counter outside the dataset histories it serves. A writable branch shares existing IDs with its source and draws fresh numbers from the same allocator. For bulk creation, reserve a range by durably advancing the upper bound before issuing IDs from it. After interruption skip unused numbers. Deletion and rollback never rewind that bound. If the latest reservation is uncertain, stop issuing IDs until the bound is established or the filesystem is given a fresh identity. Never wrap the counter.
 
 **Proposed snapshot and clone rules.** Suppose `HELLO.C` names object X at revision 7. Take snapshot S and make a writable branch B from it. The original live tree is A.
 
@@ -352,11 +356,13 @@ Only the owner can request commit, explicit close with save, or abort through th
 
 ### Save receipts
 
+These receipts attest to durable publication on native disk. A [RAM publication](11-datasets.md#publication-and-service-restart) can become visible to other opens without surviving a reset.
+
 **Identify one attempt.** The publication owner must know a fresh **save ID** before sending a commit or an explicit close that can publish changes. Bind it to that transaction and request. Only the owner can submit it, once. A second commit on the same transaction needs a fresh ID. Never reuse an ID within the filesystem, even after restart, restore or receipt expiry. An ID grants no authority.
 
 **Publish the evidence with the revision.** For each atomic save, record a **save receipt** in the same partition checkpoint as the new revision under [D8](#d8--proposed-copy-on-write-layout). Bind the save ID to the filesystem, tree history, object ID, base revision or creation, resulting revision and whether the owner requested commit or close. Reserve the space before acceptance. Refuse acceptance if the service cannot reserve space for both. A failure after acceptance follows the recovery rules above. A clean close that publishes no revision produces no save receipt.
 
-Keep a bounded history of receipts in protected partition metadata under D14, independent of names and subvolume restores. A later publication may retire old receipts in checkpoint order. Dropping evidence must never allow a spent ID to publish again. A receipt neither pins the file contents nor keeps a transaction open. After interruption, consult only the recovered, durable state. A staged receipt, an unselected checkpoint or a completed device command cannot confirm publication.
+Keep a bounded history of receipts in protected partition metadata under D14, independent of names and dataset restores. A later publication may retire old receipts in checkpoint order. Dropping evidence must never allow a spent ID to publish again. A receipt neither pins the file contents nor keeps a transaction open. After interruption, consult only the recovered, durable state. A staged receipt, an unselected checkpoint or a completed device command cannot confirm publication.
 
 **Query without writing.** A caller may ask for the outcome automatically. Require current authority to inspect that attempt, including after reconnecting to a replacement service. Check authority before revealing whether a receipt exists. The lookup uses the original filesystem and save ID. Never resolve the file by its current path. Return one of these results to an authorized caller.
 
@@ -500,8 +506,8 @@ The storage research covers [space costs and device limitations](../../research/
 | 08-AD · D12, D14 | Use live writes, explicitly opt out of user data checksums, write new blocks, then restore coverage. Separately remove a required checksum. | Live writes alone retain coverage. Only explicitly exempt external blocks may lack checksums. Metadata, inline bytes and earlier protected revisions stay protected. Report pending coverage during restoration and reject a missing required checksum. |
 | 08-AE · D14 | Run the nine-byte check above with acceleration enabled and forced off. Verify metadata and user data blocks, then substitute an IEEE CRC-32 that differs from the expected CRC-32C. Try an unsupported required algorithm in the loader and recovery environment. | Both paths yield `0xe3069283` for the check, accept the valid blocks and reject the substituted checksums. Unsupported formats cause a clear error before use. No reader silently skips verification. |
 | 08-AF · D12–D13 | Create a private draft. Delegate a handle with limited rights, release it, then revoke another delegate. Separately let the owner crash. | Neither delegate can publish. Losing their grants leaves the owner’s cursor, draft and lock intact. Owner cleanup discards the unpublished draft under D12. |
-| 08-AG · D1–D2, D8, D14 | Reserve paging extents, fill the remaining ordinary space, then page out and back in. Try to snapshot and clone the VM subvolume. Separately restore a sibling snapshot taken before the reservation while paging is active, then reboot. | Paging succeeds without a filesystem allocation. The VM snapshot and clone fail. The sibling restore cannot free or reuse live paging blocks. After reboot no previous page is readable as current data. |
-| 08-AH · D1, D8, D10 | Snapshot a project with a populated ordinary directory and an empty directory bound to a separate output subvolume. Attempt to exclude one ordinary file. Change both trees and restore only the project. | No per-file exclusion takes effect. The ordinary directory returns to its saved contents. The snapshot retains the empty directory. The independent output tree keeps its later changes and the restore grants no access to it. |
+| 08-AG · D1–D2, D8, D14 | Reserve paging extents, fill the remaining ordinary space, then page out and back in. Try to snapshot and clone the VM dataset. Separately restore a sibling snapshot taken before the reservation while paging is active, then reboot. | Paging succeeds without a filesystem allocation. The VM snapshot and clone fail. The sibling restore cannot free or reuse live paging blocks. After reboot no previous page is readable as current data. |
+| 08-AH · D1, D8, D10 | Snapshot a project with a populated ordinary directory and an empty directory bound to a separate output dataset. Attempt to exclude one ordinary file. Change both trees and restore only the project. | No per-file exclusion takes effect. The ordinary directory returns to its saved contents. The snapshot retains the empty directory. The independent output tree keeps its later changes and the restore grants no access to it. |
 | 08-AI · D8, D10, D13 | Hold an output open in an earlier build. Restore and launch a new build, then finish the old save. Repeat without permission to bind new output. | The restored project starts with empty output. The old save reaches only the old directory. With permission denied the build reports unavailable output and leaves the project tree unchanged. |
 | 08-AJ · D8–D10 | Restore a project, write output and reopen it. Restore the same snapshot a second time. | The first restore keeps its output across reopen. The second starts empty. Neither changes the other’s files. |
 | 08-AK · D8–D9 | Snapshot a project, add a photograph to its external collection and restore with Reconnect. Repeat after revoking the grant and with a replacement collection at the same path. | Browsing never opens the target. The authorized restore sees the added photograph. Neither a revoked grant nor path reuse allows substitution or restores access. |

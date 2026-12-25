@@ -40,6 +40,8 @@ The **sponsoring job** is responsible for work the Executive undertakes on its b
 
 For example, a client asks to inspect one archive member. If the Executive wants to retain an index for future clients, it must first secure independent discretionary capacity and the authority to retain the contents. Otherwise discard the optional index when the request finishes. The original client cannot be left paying indefinitely for a service cache.
 
+A [RAM volume](11-datasets.md#the-permanent-ram-volume) must secure its own resident capacity for retained contents. Transfer the charge when publishing a draft. Its ceiling grants no advance claim on physical frames. Respect existing commitments and return backing as the last references end.
+
 ### J3 · Shared memory
 
 Any two processes may share a region by explicit grant, including across jobs. Read access permits observation of changes by authorized writers. Each writer needs write permission. Concurrent writers coordinate their own access. Neither access mode implies permission to delegate.
@@ -121,7 +123,7 @@ Purging a buffer inside an ordinary guarantee must leave the full guarantee avai
 
 #### Enabling reserved swap
 
-Every boot starts with RAM alone. [Stage 0](02-reference-machine.md#stage-0--self-hosting-tools) stays resident throughout. From Stage 1 onward, after the first independent storage read, the system may add reserved swap from the [VM subvolume](08-disk-and-recovery.md#vm-subvolume) once the [resident paging path](07-microkernel-and-hal.md#k3--memory-and-authority) is ready. [P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) permits this during self-hosting. Existing grants stay unchanged until a job requests an increase.
+Every boot starts with RAM alone. [Stage 0](02-reference-machine.md#stage-0--self-hosting-tools) stays resident throughout. From Stage 1 onward, after the first independent storage read, the system may add reserved swap from the [VM dataset](08-disk-and-recovery.md#vm-dataset) once the [resident paging path](07-microkernel-and-hal.md#k3--memory-and-authority) is ready. [P1](02-reference-machine.md#p1--two-workloads-to-demonstrate) permits this during self-hosting. Existing grants stay unchanged until a job requests an increase.
 
 Apply J5 to the same ordinary allocations with swap enabled. Reserve backing for at least the portion of total commitments that exceeds available RAM. An evicted page releases a frame and stays charged. A reserved virtual address alone supplies no backing. Compare [Windows virtual address reservation and commitment](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc) and [Linux commitment accounting](https://docs.kernel.org/mm/overcommit-accounting.html).
 

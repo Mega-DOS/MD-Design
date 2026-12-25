@@ -21,7 +21,7 @@ A fresh installation establishes an identity, the chosen distribution’s initia
 | System software and matching machine state | Revert together as an accepted pair | Authorized system snapshot and compatible state checkpoint |
 | Documents and personal preferences | Keep the latest user data | Ordinary user access controls |
 
-Installation services keep protected records in a separate subvolume on `SYSTEM:` outside the snapshots that rollback can select. They must be readable without `CONFIG:`. Keep the installation binding, policy history and evidence for retained images independent of the running image's own trust store. Neither a machine nor a personal trust store may override the distribution's rules for admitting new core software.
+Installation services keep protected records in a separate dataset on `SYSTEM:` outside the snapshots that rollback can select. They must be readable without `CONFIG:`. Keep the installation binding, policy history and evidence for retained images independent of the running image's own trust store. Neither a machine nor a personal trust store may override the distribution's rules for admitting new core software.
 
 Where the platform offers a rollback-resistant record outside the disk, use it to detect a stale installation identity, developer designation or trust policy. A disk-only installation cannot guarantee detection of a complete restoration of old disk contents. Disclose that limitation.
 

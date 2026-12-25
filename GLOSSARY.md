@@ -158,9 +158,13 @@ The **machine monitor** operation that resumes an interrupted execution context 
 
 The **machine monitor** operation that terminates a suspended test started with **RUN**. Its **monitor buffers** survive termination.
 
+**PLACE**
+
+The **machine monitor** operation that lays out an image in memory for inspection or execution without starting it.
+
 **GO**
 
-The **machine monitor** operation that hands control of the machine directly to code at an operator-selected address. The operator assumes responsibility for what happens next.
+The developer’s [unconditional surrender of the machine](docs/specs/07-microkernel-and-hal.md#placing-and-starting-a-replacement) to a selected image or entry point. Submitting the command ends any promise of recovery, including during preparation.
 
 ### Memory
 
@@ -190,7 +194,7 @@ The private writable page containing a caller’s inline reply bytes, incoming *
 
 **Reserved swap**
 
-Space in the **VM subvolume** set aside exclusively for paging. It can back a **job**’s commitment once storage and the paging path are operational. It cannot satisfy the **launch minimum**.
+Space in the **VM dataset** set aside exclusively for paging. It can back a **job**’s commitment once storage and the paging path are operational. It cannot satisfy the **launch minimum**.
 
 **Protected temporary allocation**
 
@@ -242,21 +246,37 @@ An **object** that keeps a caller’s position while listing a directory view.
 
 An **object** exposing a selected set of **bindings** from the Executive namespace. A view can include captured and explicitly live name tables.
 
-**Subvolume**
+**Dataset**
 
-A tree with its own root inside a native partition. Subvolumes share the partition’s storage allocator and can have independent snapshot histories.
+An independently administered collection of objects in a filesystem. Its administrative parent, locations in a **namespace** and [snapshot ancestry](docs/specs/11-datasets.md#three-relationships) can differ. Earlier drafts called a rooted dataset a *subvolume*.
 
 **Snapshot**
 
-A [read-only view](docs/specs/08-disk-and-recovery.md#snapshot-boundary) of one **subvolume** at a point in time. Applications that use multiple snapshots coordinate their capture and recovery.
+A [read-only view](docs/specs/08-disk-and-recovery.md#snapshot-boundary) of one eligible **dataset** at a point in time. A replica preserves the snapshot’s identity.
 
-**VM subvolume**
+**Writable clone**
 
-The [dedicated subvolume for paging](docs/specs/08-disk-and-recovery.md#vm-subvolume). Its **reserved swap** survives reboot. The pager treats all slots as empty on a new boot.
+An independently writable branch starting from a **snapshot**. The source and the clone can share unchanged storage.
+
+**Bookmark**
+
+A movable name for a **snapshot**. Several bookmarks may refer to the same snapshot.
+
+**Mountpoint**
+
+A location in a **namespace** at which a **dataset** is presented. Resolving the location requires current authority.
+
+**RAM volume**
+
+A volatile filesystem, conventionally bound as `RAM:`, whose contents stay resident. Published files can outlive their creators.
+
+**VM dataset**
+
+The [dedicated dataset for paging](docs/specs/08-disk-and-recovery.md#vm-dataset). Its **reserved swap** survives reboot. The pager treats all slots as empty on a new boot.
 
 **Filesystem object**
 
-An **object** that the filesystem persists. It has a persistent **object ID** within its filesystem and can have **properties**, **streams** and named children.
+An **object** stored in a filesystem. It has an **object ID** within that filesystem and can have **properties**, **streams** and named children.
 
 **Object ID**
 
@@ -273,6 +293,10 @@ A published state held for an **open**, including the data and metadata needed t
 **Atomic save**
 
 Publication of a complete new **object revision** that preserves the **object ID**. Readers see a complete old or new state.
+
+**Durability**
+
+The guarantee that a published state survives loss of power under the backing store’s contract. An **atomic save** on a **RAM volume** provides complete visibility without durability.
 
 **Save ID**
 
@@ -404,7 +428,7 @@ The one-time **bootstrap system** on which the native toolchain first achieves *
 
 **Stage 1**
 
-The first **DOS** workstation capable of **self-hosting** the entire **base system**. It is the starting point for all further development.
+The first **DOS** workstation built from **Stage 0** and capable of **self-hosting** the entire **base system**. It is the starting point for all further development.
 
 **Bootstrap core**
 

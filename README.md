@@ -8,7 +8,7 @@ Design documentation for Mega-DOS.
 
 | Stage | What counts |
 | --- | --- |
-| [0 · Self-hosting tools](docs/first-run-review.md#what-counts-as-a-first-run) | Use a serial monitor on the HAL and microkernel. Read and write files. Build and run a replacement C compiler, assembler and linker that can rebuild themselves. |
+| [0 · Self-hosting tools](docs/first-run-review.md#what-counts-as-a-first-run) | Use a serial monitor on the HAL and microkernel. Read and write files. Replace the C compiler, assembler and linker. Use them to [build and boot the first workstation](docs/specs/09-native-tools.md#building-the-first-workstation) on Mega-DOS. |
 | [1 · Self-hosting DOS](docs/specs/02-reference-machine.md#from-the-bootstrap-system-to-stage-1) | Work at a protected prompt, edit, build and run programs. Rebuild and boot the whole base system twice offline. Continue development here without Stage 0. |
 | [2 · Complete text system](docs/future-goals.md#stage-2--complete-text-system) | Improve the shell and utilities. Add the installer, object browsers and a reusable TUI library. |
 | [3 · First windows](docs/future-goals.md#stage-3--first-windows) | Open several independent prompts using a basic GUI library and a minimal window manager. |
@@ -21,7 +21,7 @@ Design documentation for Mega-DOS.
 
 Start with [the glossary](GLOSSARY.md) and the three foundations, 01–03. The execution ABI and boot policy can then be reviewed in parallel. They meet when the loader hands the selected image to the microkernel.
 
-Start with the [current implementation review](docs/first-run-review.md#where-we-stand) for measured results, open tickets and the next boot test. The [first-run design review](docs/first-run-review.md#what-counts-as-a-first-run) traces the path from the serial monitor through both self-hosting tests. Settle the interfaces that must survive the bootstrap now and implement only what the current tools need.
+See the [current implementation review](docs/first-run-review.md#where-we-stand) for measured results, open tickets and the next boot test. The [first-run design review](docs/first-run-review.md#what-counts-as-a-first-run) traces the path from the serial monitor through both self-hosting tests. Settle the interfaces that must survive the bootstrap now and implement only what the current tools need.
 
 | Draft | Question it answers | Informs |
 | --- | --- | --- |
@@ -35,6 +35,7 @@ Start with the [current implementation review](docs/first-run-review.md#where-we
 | [08 · Disk and recovery](docs/specs/08-disk-and-recovery.md) | What must the loader and filesystem preserve across saves, updates and recovery? | [09 Native tools](docs/specs/09-native-tools.md) and [10 Executive and DOS](docs/specs/10-executive-and-dos.md) |
 | [09 · Native tools](docs/specs/09-native-tools.md) | How can the workstation build and check its own system and tools within 128 MiB? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
 | [10 · Executive and DOS](docs/specs/10-executive-and-dos.md) | How do Executive services, a replaceable shell and everyday tools make a usable personal system? | [P1 Self-hosting](docs/specs/02-reference-machine.md#p1--two-workloads-to-demonstrate) |
+| [11 · Datasets and RAM volumes](docs/specs/11-datasets.md) | Which file operations do the first tools need and which dataset features can wait? | [The fog](docs/future-goals.md#the-fog) |
 
 The acceptance cases describe work to verify. Track design decisions in [MD-Design issues](https://github.com/Mega-DOS/MD-Design/issues) and implementation work in [MD-Core issues](https://github.com/Mega-DOS/MD-Core/issues). Link measured results back to the corresponding decision. Specification numbers identify documents independently of issue numbers.
 
@@ -73,6 +74,10 @@ The acceptance cases describe work to verify. Track design decisions in [MD-Desi
 [0006 · Start on an x86-64 PC with UEFI and NVMe](docs/adr/0006-first-reference-machine.md) sets the reference budget at 128 MiB and the stretch goal at 64 MiB.
 
 [0007 · Let drivers exercise grants directly in hardware](docs/adr/0007-hardware-enforced-grants.md) keeps drivers in ring 3 and allows direct I/O within the authority the hardware can enforce.
+
+[0008 · Build the first DOS workstation on Mega-DOS](docs/adr/0008-bootstrap-handoff.md) gives the disk loader and monitor a common kernel handoff and defines when the private bootstrap record expires.
+
+[0009 · Use one native filesystem with two backing stores](docs/adr/0009-native-filesystem.md) separates a published RAM file from a durable save.
 
 ## License and attribution
 

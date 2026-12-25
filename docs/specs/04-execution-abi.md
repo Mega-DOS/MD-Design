@@ -6,7 +6,7 @@
 
 The loader hands one physical image to the kernel. The assembler starts with a private address space and two file grants. This specification traces how the machine gets from the first boundary to the second.
 
-**Must** identifies an invariant. The file formats and extensions in A2 are settled. The v1 layouts, values and limits are proposals. [ADR 0006](../adr/0006-first-reference-machine.md) selects x86-64 first. The native calling convention, trap registers and entry stubs are open. A v1 producer and consumer must agree on them. [05 Boot policy](05-boot-policy.md) decides which image can run. The [glossary](../../GLOSSARY.md) defines the shared terms.
+**Must** identifies an invariant. The file formats and extensions in A2 are settled. The v1 layouts, values and limits are proposals. [ADR 0006](../adr/0006-first-reference-machine.md) selects x86-64 first. The general native calling convention, trap registers and user entry stubs are open. [A3](#a3--disk-loader-entry-and-kernel-entry) fixes the kernel entry separately. A v1 producer and consumer must agree on them. [05 Boot policy](05-boot-policy.md) decides which image can run. The [glossary](../../GLOSSARY.md) defines the shared terms.
 
 ## A1 · Calls between C and assembly
 
@@ -71,13 +71,34 @@ Finish policy selection and all boot storage operations before retiring platform
 
 **Early stacks.** Check the loader’s entry budget against the platform’s stack contract. The loader must reserve the kernel’s separately budgeted bootstrap stack in the A4 physical map before handoff. Neither stack depends on the Executive reading a user program header. The link checks apply even before installing our page tables. Guard pages take effect only once Mega-DOS controls the active mappings.
 
-**Proposed x86-64 kernel entry.** Keep paging active in 64-bit mode on one bootstrap CPU. [UEFI supplies initial mappings](https://uefi.org/specs/UEFI/2.11/02_Overview.html#x64-platforms). Reserve all live page tables, exception state and stacks until replaced. Apply [02 M4](02-reference-machine.md#m4--from-disk-loader-to-independent-operation) to firmware device queues and buffers before releasing any boot services memory. Keep fault handling available through the change of mappings.
+**x86-64 kernel entry.** Keep paging active in 64-bit mode on one bootstrap CPU. [UEFI supplies initial mappings](https://uefi.org/specs/UEFI/2.11/02_Overview.html#x64-platforms). Reserve all live page tables, exception state and stacks until replaced. Apply [02 M4](02-reference-machine.md#m4--from-disk-loader-to-independent-operation) to firmware device queues and buffers before releasing any boot services memory. Keep fault handling available through the change of mappings.
 
-- Enter privileged code with maskable interrupts disabled and a dedicated aligned bootstrap stack. Pass the handoff directory's physical address and byte length. Keep the transfer code, stack, directory and kernel entry reachable across the switch. Document the exact registers and active mappings before implementing the two sides. Do not return to firmware.
+- Enter at ring 0 in long mode with maskable interrupts disabled and the direction flag clear. Use the following x64 call sequence on the dedicated bootstrap stack. Align the stack to 16 bytes before the call and provide 32 bytes of home space. Pass the physical directory address in `RCX` and its exact byte length in `RDX`. No other register conveys a boot fact. The entry must never return.
+- Identity-map the kernel entry, handoff pages and bootstrap stack. Keep live transfer code, translation tables and exception state reachable until replaced. The kernel can build the rest of its mappings from the physical inventory.
 - The kernel must install its exception vectors and protected mappings before enabling interrupts or starting user code. Check the directory before using it to free memory or issue grants. Stop or reset on failure. A reset after a recorded trial consumes that attempt.
 - Retire loader memory only after the last reference and outstanding transfer end. Keep the bootstrap stack reserved through the stack switch. No peripheral driver retains a firmware callback.
 
 ## A4 · Handoff directory
+
+### Bootstrap handoff
+
+The [single linked Q35 image](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/boot/README.md) can use private `QMD0` v2 internally. End that exception when the first startup process is loaded **or** the first independently built kernel is tried, whichever comes first. A later `RUN` or a built-in driver probe alone does not start the service chain.
+
+**One entry.** The disk loader and [monitor GO](07-microkernel-and-hal.md#placing-and-starting-a-replacement) use the same image checks, placement rules, fresh `MDBH` directory, A3 machine state and kernel entry. Identify every loaded module and its live extents. Use the same format even if one EFI file contains the whole set. A raw address experiment can ignore the directory.
+
+On a warm transfer build the map from current ownership. Reserve the old execution path until the last instruction that needs it. Carry forward verified boot-source facts and still valid platform data, including the ACPI root and optional display description. Never pass an obsolete free list, a firmware handle or a live grant. Boot services have already ended. Reevaluate device state. Origin is diagnostic. A monitor transfer cannot select an installed pair, start or confirm a trial, or count as a disk boot.
+
+**Proposed v1 encodings.** The selection rules apply independently of the final numbers. [Startup recipes](https://github.com/Mega-DOS/MD-Design/issues/13) still need a byte layout and validation fixtures.
+
+| Selected path | Required modules | Monitor |
+| --- | --- | --- |
+| Installed or recovery, 1–4 | One kernel and one initial process, plus selected modules | Only an explicitly armed developer boot may enter. Developer status alone is insufficient. Consumer images omit it. |
+| Temporary kernel only, 5 | Exactly one kernel with its built-in monitor | Always armed |
+| Temporary with startup modules, 6 | One kernel, one initial process and the other required modules | Always armed |
+
+Select the profile before checking inventory. Missing or malformed modules fail that selection. Never infer path 5 from missing data. Paths 5 and 6 have no installation, policy generation, installed image, checkpoint or attempt references. Set those fields and the selection reason to zero. Keep the developer installation flag clear on these temporary paths. Describe the actual loaded modules separately. Every user module needs a valid recipe, even in the temporary package.
+
+### Directory layout
 
 **Common v1 header.** Both records in A4 and A5 begin on an 8-byte boundary. Bytes 0–3 are the four ASCII magic bytes in order. Bytes 4–5 hold version 1, 6–7 the fixed header size, 8–11 the entire record size in bytes and 12–15 zero. All numbers are little-endian. Limit each record to 65,536 bytes. Reject unknown versions, flags, nonzero reserved fields, truncation, trailing bytes or a mismatch with the supplied record length. Check each count against remaining bytes before multiplication.
 
@@ -86,7 +107,7 @@ Finish policy selection and all boot storage operations before retiring platform
 | Byte offset | Fields in order | Meaning |
 | --- | --- | --- |
 | 16, 20 | `u32 region_count, module_count` | Region table follows the header. Module table follows the regions. |
-| 24, 26, 28 | `u16 path, flags` and `u32 reason` | Path 1 accepted pair, 2 trial, 3 recovery, 4 local developer image. Flag bits 0, 1 and 2 report developer installation, reduced protection and armed independent watchdog. |
+| 24, 26, 28 | `u16 path, flags` and `u32 reason` | Path 1 accepted pair, 2 trial, 3 recovery, 4 local developer image, 5–6 [bootstrap](#bootstrap-handoff). Bits 0–4 report developer installation, reduced protection, armed independent watchdog, armed monitor and monitor origin respectively. Only paths 5–6 may report monitor origin. |
 | 32, 40 | `u64 installation, policy_generation` | Current installation and accepted trust policy. |
 | 48, 56, 64 | `u64 image, checkpoint, attempt` | Selected image and matching state. Recovery identifies its own image and has checkpoint zero. Only a trial carries a nonzero attempt. |
 | 72, 80, 88 | `u64 platform_pa, platform_bytes, watchdog_deadline` | Bounded platform description and absolute timer deadline in platform ticks, zero if unarmed. |
@@ -96,11 +117,11 @@ Reason 0 means normal selection, 1 interrupted trial, 2 rejected candidate, 3 un
 | Table | 32-byte entry in field order | Validation |
 | --- | --- | --- |
 | Region | `u64 physical, bytes, virtual`, `u32 owner`, `u16 kind, rights` | Nonempty whole pages in physical order, disjoint across all banks. Cover every RAM frame once. Exclude device registers. |
-| Module | `u32 id, role`, `u64 entry, recipe_pa, recipe_bytes` | Unique nonzero image-local ID. Role 1 kernel, 2 initial process, 3 driver, 4 service. Require one kernel and one initial process. |
+| Module | `u32 id, role`, `u64 entry, recipe_pa, recipe_bytes` | Unique nonzero image-local ID. Role 1 kernel, 2 initial process, 3 driver, 4 service. Check the selected path’s inventory above. |
 
 Region kinds are 1 free, 2 reserved, 3 loader workspace, 4 bootstrap stack, 5 handoff data and 6 module segment. Only segments carry a nonzero owner and a virtual address for that owner. Rights bits 0–2 mean read, write and execute. For other kinds set owner, virtual and rights to zero. Require exactly one bootstrap stack. Check each module’s entry point against its own executable segment. The kernel’s initial virtual address equals its physical address.
 
-Place the directory, platform description and startup recipes wholly inside reserved handoff data, in disjoint ranges. Identify the description format explicitly. Include the copied A3 boot source in the platform description. On the PC capture the [ACPI root](https://uefi.org/specs/UEFI/2.11/04_EFI_System_Table.html) and reserve the external tables still needed. Validate each extent and checksum before use. Copying the root alone does not preserve those tables. A future port may pass a device tree. The description encoding remains open. A recipe records the allowed device bindings, resources and initial connections for a user component selected under 05. The kernel entry uses a zero recipe address and length. 07 defines how the initial process redeems these descriptions for restricted grants. Device discovery alone must confer no access.
+Place the directory, platform description and startup recipes wholly inside reserved handoff data, in disjoint ranges. Identify the description format explicitly. Include the copied A3 boot source, the module build identities and any validated [display information](02-reference-machine.md#first-local-display) in the versioned platform description. Associate identities with the image-local module IDs. On the PC capture the [ACPI root](https://uefi.org/specs/UEFI/2.11/04_EFI_System_Table.html) and reserve the external tables still needed. Validate each extent and checksum before use. Copying the root alone does not preserve those tables. A future port may pass a device tree. The description encoding remains open. A recipe records the allowed device bindings, resources and initial connections for a user component selected by the bootstrap inventory or under 05. The kernel entry uses a zero recipe address and length. 07 defines how the initial process redeems these descriptions for restricted grants. Device discovery alone must confer no access.
 
 **Early display.** Before leaving boot services, copy the active [UEFI graphics mode](https://uefi.org/specs/UEFI/2.11/12_Protocols_Console_Support.html#efi-graphics-output-protocol) into the platform description. Record the framebuffer physical base and byte extent, visible width and height, pixels per scan line, pixel format and any required channel masks. Pass values independent of firmware pointers. Represent an absent or unusable linear framebuffer explicitly. This adds no field to the fixed `MDBH` header. The HAL validates the description and establishes a bounded mapping under [02 M2](02-reference-machine.md#first-local-display).
 
@@ -234,5 +255,7 @@ The proposed `svc #0` used `x8` for the selector, `x0–x7` and `x9–x10` for t
 | 04-Q · A5–A6 | Launch with two equal-rights grants to target 91. Repeat by request and reply. Use descriptor 1 with masks 1 and 6. Copy the second entry into ordinary request bytes on the first call. | Each delivered entry carries its own view. The receives agree on target and rights, report views 0x00010100 and 0x00060100 respectively and distinguish the two grant identities. Forged bytes change none of these results. |
 | 04-R · A6 | Terminate the service handling a call with attachments before delivery, after delivery and after reply commitment. | The receiver sees either the entire request with its grants or nothing. The caller gets status 7, 8 or the committed result respectively. Only the last case changes its reply buffers. |
 | 04-S · A6 | Place both outputs exactly at the end of a private page. Try bytes alone, grants alone, neither, a one-byte spill, two separate pages and two aliases of the same bytes. Include an alias between input and output. | The valid layouts use at most one pin. Zero output capacity needs none. Invalid ranges return (6, 0, 0) before dispatch with no writes or new handles. |
+| 04-T · A3–A4 | Enter the same kernel from disk and from the monitor with different reserved pages. Compare the entry trace, module identities and two maps. | One decoder and entry work in both cases. Each map covers its own live ranges. Only disk entry uses firmware services before transfer. |
+| 04-U · A4 | Boot path 5 deliberately. Omit the initial process on paths 1–4 and 6, and omit a driver recipe on path 6. | Only the deliberate kernel-only image reaches the monitor. Invalid inputs cannot downgrade into a working bootstrap. |
 
 06 defines the C types and permitted declarations. 07 specifies service receive and reply operations, blocked threads, startup recipes and teardown. 08 defines persistent formats separately. 10 assigns service operations and defines how larger launches are prepared within bounded storage.

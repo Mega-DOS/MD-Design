@@ -4,7 +4,7 @@
 
 **Draft for review** · Independent foundation for 04 Execution ABI and 05 Boot policy
 
-The [bootstrap system](../../GLOSSARY.md#machine-and-installation) has two milestones on the same reference machine. In Stage 0 the toolchain rebuilds itself. In Stage 1 the whole DOS workstation rebuilds itself. [P1](#p1--two-workloads-to-demonstrate) tests the Stage 1 workstation.
+The [bootstrap system](../../GLOSSARY.md#machine-and-installation) has two milestones on the same reference machine. In Stage 0 the toolchain rebuilds itself and gives us the means to [build the first workstation](09-native-tools.md#building-the-first-workstation) on Mega-DOS. In Stage 1 the whole DOS workstation rebuilds itself. [P1](#p1--two-workloads-to-demonstrate) tests the Stage 1 workstation.
 
 **Must** identifies a requirement. M2 fixes the first demonstration machine. Proposed mechanisms and test fixtures remain open for measurement. See the [glossary](../../GLOSSARY.md), [01 · Jobs and memory](01-jobs-and-memory.md) and [03 · Installation trust](03-installation-trust.md).
 
@@ -122,6 +122,7 @@ Use hardware protections where the port and tools support them. On x86-64, [eval
 | 02-V · Developer monitor | Observe the native banner and `*` after a temporary boot. Ask for `HELP` before process launch is available. Boot an installed developer build with and without explicit arming. | The banner reports available RAM. The command list reflects available services. An unavailable test explains why and returns to the prompt. Only the armed boots permit monitor entry. |
 | 02-W · Developer monitor | Request monitor entry from DOS with only console and diagnostic grants. Repeat with a live monitor-entry grant, after revocation and on an unarmed boot. Test physical BREAK separately. | Only the armed, authorized request can stop work. Control goes to the developer console. A denied request leaves the system running. Revoking the software grant leaves physical BREAK available while armed. |
 | 02-X · Stage 0 | Produce the same bytes twice, once successfully and once with an error. Attempt `SAVE` on both. Use `DUMP` for the failed result and interrupt one export. | Only complete output can pass as a build artifact. Diagnostic extraction preserves the exact produced prefix and its incomplete designation. Neither interruption nor a successful diagnostic ACK modifies the source. |
+| 02-Y · Stage 0 | Overwrite the released loader-only pages with a test pattern, then repeat `MAP` and the known-block read. | Neither operation references loader state. Retained platform facts and the physical ledger still agree. |
 
 ## Stage 0 · Self-hosting tools
 
@@ -129,13 +130,25 @@ Start with a temporary boot program, HAL, microkernel and interactive serial mon
 
 Keep all live state resident in RAM. Use hardware address translation, page permissions, private address spaces, kernel and user privilege separation and the M4–M5 device protections from the start. Account for page tables, pinned buffers and tool workspace. Stage 0 has no demand paging or swap. Persistent files and explicit compiler scratch files are ordinary storage.
 
-For the first native read, add supervision, the serial driver and console service, the NVMe driver and the file service alongside the monitor. Exercise the [K2 handoff](07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) and reopen a saved file after reset. The early filesystem and exact test image layout remain open. The temporary boot program need only load the components under test.
+**Temporary packaging.** Start with the [disposable Q35 disk](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/boot/README.md). The HAL, microkernel and its monitor grow into the working system. One EFI file may carry independently linked modules through Stage 0 under [ADR 0008](../adr/0008-bootstrap-handoff.md). Observe the [expiry of the private handoff](04-execution-abi.md#bootstrap-handoff) even if the outer file stays the same. Report the loaded components and versions independently.
+
+**Memory tests.** Use [RUN](07-microkernel-and-hal.md#running-tools-from-memory) for ordinary tools, [PLACE and GO](07-microkernel-and-hal.md#placing-and-starting-a-replacement) for machine experiments and [a small RAM workspace](11-datasets.md#the-first-ram-workspace) when the build needs file lookup. Quick replacement of a kernel from memory can exercise startup without reinstalling an image. It cannot prove that firmware found the right disk or that a new disk loader works.
+
+**Storage.** For the first independent service read, add supervision, the serial driver and console service, the NVMe driver and the file service alongside the monitor. Exercise [K2](07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) before ordinary writes. Then reopen a saved file after reset on the [first writable workspace](https://github.com/Mega-DOS/MD-Design/issues/34). Choose the early disk format separately.
+
+**Retire the loader.** By toolchain self-hosting, copy the facts needed by the running system into owned storage, switch stacks and mappings, and release loader-only code and scratch pages after their final reference and device operation. Reuse those frames. Repeat memory inspection and the independent read. Neither may call the loader or depend on its old addresses. Keep the permanent HAL, microkernel and monitor charged.
 
 **Exit test.** On this machine the native C compiler, assembler and linker must build working replacements from source. Run the replacements together to rebuild the toolchain without the seed tools or host assistance, as described in [09](09-native-tools.md#stage-0--replacing-the-tools). The boot program, HAL and microkernel may still be cross-built. No DOS prompt, editor, installer or complete OS rebuild is required here.
 
+### When the test kernel fails
+
+1. **Disposable guest.** Work off the machine as long as convenient. Keep known-good checkpoints with the actual EFI image, source revision, build recipe, tool versions, QEMU and firmware configuration and the last passing observation. Use a throwaway disk, RAM and read-only tests first. Reset or reconstruct the fixture freely. The first prompt needs no updater.
+2. **Expendable writes.** Exercise storage only on designated scratch media. Preserve a bootable working set separately from the candidate, including all modules it needs. Keep independent copies of anything valuable before entrusting development to a new kernel. Boot selection cannot protect a disk from arbitrary privileged code.
+3. **Persistent development.** Once Mega-DOS stages its own boot experiments, use the [one-shot disk test](09-native-tools.md#n5--proving-independence). Verify the candidate alongside the working set. Leave the ordinary default alone until explicit promotion, even after a successful try. If the kernel hangs before its first message, reset manually when necessary. Demonstrate a return to the working set without editing the disk or firmware variables from the host. Keep the [installed trial policy](05-boot-policy.md#b2--stage-and-arm-one-trial) separate.
+
 ### First local display
 
-The first display milestone follows the working serial prompt. A [Q35 diagnostic](../../research/small-uefi.md#one-glyph-after-firmware-exit) drew an asterisk directly into the inherited framebuffer after firmware exit. The next proof is interactive text under the native HAL and microkernel.
+The first display milestone follows the working serial prompt. A [Q35 diagnostic](../../research/small-uefi.md#one-glyph-after-firmware-exit) drew an asterisk directly into the inherited framebuffer after firmware exit. The [MD-Core monitor](https://github.com/Mega-DOS/MD-Core/blob/e46a9f7040a20d675a0869a3505f91d42da279e1/monitor/README.md) now exercises interactive text on Q35.
 
 **Why draw text?** The loader can use [UEFI text output](https://uefi.org/specs/UEFI/2.11/12_Protocols_Console_Support.html#efi-simple-text-output-protocol), including the firmware’s emulation on a graphics-only display. Successful [`ExitBootServices`](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html#efi-boot-services-exitbootservices) ends access to those protocols. [ACPI’s VGA presence flag](https://uefi.org/specs/ACPI/6.6/05_ACPI_Software_Programming_Model.html#ia-pc-boot-architecture-flags) also rules out assuming legacy VGA text memory is safe to access on every PC.
 
@@ -171,7 +184,7 @@ Any source required to reproduce the base system remains subject to P1. Separate
 
 ## From the bootstrap system to Stage 1
 
-Use the working Stage 0 tools to add one capability at a time. Define the kernel and Executive modules before building the prompt. Stage 1 provides the protected command interpreter, basic file and job commands, a usable full-screen editor, full C23 and Objective-C23 language support, virtual memory, full protection and the base services needed for development. Distinguish system, machine and user authority from the outset. No login service, desktop or complete application framework is required.
+Use the working Stage 0 tools to [build and boot the first workstation](09-native-tools.md#building-the-first-workstation) one capability at a time. Define the kernel and Executive modules before building the prompt. Stage 1 provides the protected command interpreter, basic file and job commands, a usable full-screen editor, full C23 and Objective-C23 language support, virtual memory, full protection and the base services needed for development. Distinguish system, machine and user authority from the outset. No login service, desktop or complete application framework is required.
 
 Once Stage 1 passes P1 and supplies those capabilities, it takes over all further development. Rebuild from the current workstation. Retire Stage 0 as a build dependency. A stage describes the system's capabilities. A generation is one build of that system. The two P1 generations both belong to Stage 1.
 

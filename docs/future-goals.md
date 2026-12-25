@@ -4,6 +4,12 @@
 
 **Stages 2–5 are provisional.** The [current map](https://github.com/Mega-DOS/MD-Design/issues/1) ends when [Stage 1](specs/02-reference-machine.md#from-the-bootstrap-system-to-stage-1) takes over development. Users may stay at a working text system. Measure each addition separately and preserve the protected prompt.
 
+## The fog
+
+Keep the [first RAM workspace](specs/11-datasets.md#the-first-ram-workspace) and persistent tool builds on the Stage 0 path. Keep the minimum developer disk and installed recovery guarantees where the workstation needs them.
+
+[Dataset administration and transfer](specs/11-datasets.md#the-fog) can evolve independently. Defer snapshot exchange between RAM and disk, conflict handling, retention tuning, specialized image write policies, clone management and any forensic recovery utility. No release number is assigned to them. The [permanent RAM service](specs/11-datasets.md#the-permanent-ram-volume) can gain restart support after the first multi-file builds work.
+
 ## Stage 2 · Complete text system
 
 Improve the CLI and utilities. Add a system installer, object browsers and a reusable text user interface library. Explore SSH and Internet access. The full-screen editor needed for Stage 1 can precede a general library. Networking remains optional here and absent from the offline build test.

@@ -247,7 +247,7 @@ The [Swift value experiment](../future-goals.md#swift-clients) can reuse this st
 
 ## E2 · From the first process to the prompt
 
-**Stage boundary.** The Stage 0 serial monitor exercises the machine before the DOS prompt exists. Specify the [kernel and Executive modules](https://github.com/Mega-DOS/MD-Design/issues/38) and their authority, dependencies, startup and failure paths before implementing the Stage 1 prompt. Keep system, machine and personal state distinct even when there is no login service. The Stage 1 prompt must also work without graphics.
+**Stage boundary.** The Stage 0 serial monitor exercises the machine before the DOS prompt exists. A small [line editor](09-native-tools.md#building-the-first-workstation) can run as a tool without putting a DOS interpreter in the microkernel. Specify the [kernel and Executive modules](https://github.com/Mega-DOS/MD-Design/issues/38) and their authority, dependencies, startup and failure paths before implementing the Stage 1 prompt. Keep system, machine and personal state distinct even when there is no login service. The Stage 1 prompt must also work without graphics.
 
 **Proposed startup order.** Use the initial process in [07 K2](07-microkernel-and-hal.md#k2--from-handoff-to-the-first-independent-read) as the Executive supervisor. Start with explicit handles from each startup recipe. The first processes can have empty namespaces. In particular, the file service can read the disk before any process can resolve `SYSTEM:`. Starting the object manager must never require a lookup through itself.
 
@@ -261,7 +261,7 @@ The [Swift value experiment](../future-goals.md#swift-clients) can reuse this st
 | 6 | Health service | Verify the immutable core. On a trial, confirm only the running system and attempt under [05 B4](05-boot-policy.md#b4--confirm-only-the-running-attempt). |
 | 7 | Machine state service and health service | Open the selected machine state, finish migrations and verify mandatory software and services. Only the health service may then request acceptance of the trial pair. |
 
-**Reserved swap.** Steps 1–3 run entirely in RAM. After step 3 the supervisor may start the pager with an explicit grant to [reserved extents in the VM subvolume](08-disk-and-recovery.md#vm-subvolume). Keep its dependencies resident and satisfy [07 K3](07-microkernel-and-hal.md#k3--memory-and-authority) before admitting work against that space. If paging cannot start, report the reason and continue within RAM where possible. The same health checks still apply.
+**Reserved swap.** Steps 1–3 run entirely in RAM. After step 3 the supervisor may start the pager with an explicit grant to [reserved extents in the VM dataset](08-disk-and-recovery.md#vm-dataset). Keep its dependencies resident and satisfy [07 K3](07-microkernel-and-hal.md#k3--memory-and-authority) before admitting work against that space. If paging cannot start, report the reason and continue within RAM where possible. The same health checks still apply.
 
 The health check must work without a user signing in or typing a command. Try a small test program with only a completion channel. Check its identity and exit. Printing a prompt alone cannot establish that launching works. If a required check fails, withhold pair acceptance and follow 05. Report whether the immutable core or machine setup failed. A broken optional shell or desktop must leave the protected interpreter reachable.
 
@@ -325,6 +325,8 @@ Capture fixes the choice of root. A file saved in A can still change. Pass a pin
 
 **Live tables are explicit.** A job can opt into live changes for one name table while retaining captured bindings everywhere else. Rebinding a name changes subsequent lookups through that table. An existing open continues to identify its original object subject to revocation. Permission to observe changes gives no permission to edit the table. A new target still requires a valid grant. If the selected binding fails, never silently try a more privileged root.
 
+Present [`RAM:`](11-datasets.md#the-first-ram-workspace) through the file service using ordinary directory grants. For later [dataset administration](11-datasets.md#three-relationships), distinguish browsing an immutable snapshot from following a live mount. A user can find a clone beside a large image even when the image itself contains no directories. Check current authority for both views.
+
 ### Proposed object manager
 
 Give the Executive a single namespace rooted at `/`. The **object manager** constructs named views of its subtrees. An application can see `SRC:` without being able to enumerate `/Volumes` or reach adjacent projects. The paths below illustrate the model. Their spelling and the visibility of absolute paths remain open.
@@ -386,6 +388,7 @@ Suppose the storage driver or file service dies during a save. The surviving edi
 | --- | --- |
 | Publication request cancelled before delivery | The service never received this request. Preserve the edit. |
 | Delivered, outcome unknown | “Save unconfirmed. Your changes are still in the editor.” Keep the edit marked unsaved. An open or private draft may already be gone. |
+| Confirmed [RAM publication](11-datasets.md#publication-and-service-restart) | Report the revision as available in RAM. Warn that it will be lost on reset. |
 | Durable acknowledgment or matching [save receipt](08-disk-and-recovery.md#save-receipts) | Report which revision was saved. Preserve edits made since that request. The name may now lead elsewhere. |
 
 **Reconcile without replay.** The application may automatically query the original save ID with current authority. For `PENDING`, wait or check again. For `ABORTED`, report that the save did not occur. For `UNKNOWN`, keep the result unconfirmed. A service restart, a test read or matching file contents cannot establish the outcome. A successful close ends the transaction. A continuing commit may have left the transaction open, but all handles to a failed service instance are stale.
