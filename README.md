@@ -1,6 +1,6 @@
 # MD-Design
 
-Design documentation for Mega-DOS.
+Design documentation for [Mega-DOS](https://mega-dos.dev/). Browse the [specifications and architecture decisions](https://mega-dos.dev/design/) on the project website.
 
 *Co-authored by Mega-DOS contributors and OpenAI Codex.*
 
